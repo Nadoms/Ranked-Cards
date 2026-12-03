@@ -558,7 +558,7 @@ async def analysis(
         "use_mdn",
         required=False,
         description="Whether to use medians instead of means for all averaged stats. Less punishing for inconsistency.",
-        default=True,
+        default=False,
         choices=[True, False]
     ),
 ):

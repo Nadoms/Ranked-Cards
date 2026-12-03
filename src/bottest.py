@@ -47,7 +47,7 @@ async def analysis_command(args):
     compare_season = args.compare_season or args.season
     rank_filter = rank.str_to_rank(args.rank_filter)
     images = analysing.main(
-        response, num_comps, detailed_matches, args.season, compare_season, rank_filter
+        response, num_comps, detailed_matches, args.season, compare_season, rank_filter, args.use_mdn
     )[2]
     return [
         images["split"]["performance"]["separate"],
@@ -82,6 +82,7 @@ def main():
     analysis_parser.add_argument("--compare_season", type=int, help="Season to compare to (defaults to --season)", default=None)
     analysis_parser.add_argument("--games", type=int, help="Number of matches to analyse", choices=[1000, 300, 100, 50], default=300)
     analysis_parser.add_argument("--rank_filter", type=str, help="Rank to compare to", choices=["All"] + rank.RANKS[:-1], default="All")
+    analysis_parser.add_argument("--use_mdn", type=bool, help="Use median instead of mean", choices=[True, False], default=False)
 
     args = parser.parse_args()
 

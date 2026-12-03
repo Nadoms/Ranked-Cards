@@ -6,6 +6,7 @@ from pathlib import Path
 import sys
 
 import numpy as np
+import orjson
 
 PROJECT_DIR = Path(__file__).resolve().parent.parent
 sys.path.insert(1, str(PROJECT_DIR))
@@ -71,7 +72,7 @@ def collect_matches(season, cursor):
 
         match_id, seed_type, bastion_type, result_uuid, forfeited, result_time, seed_id, uuid, timeline, old_elo, change = run
         uuid = sys.intern(uuid)
-        timeline = json.loads(timeline)
+        timeline = orjson.loads(timeline)
         curr_split = "ow"
         prev_time = 0
         bastion_entry = bastion_exit = 0
@@ -448,14 +449,10 @@ async def analyse(season, filename="playerbase.json"):
         update_seed(seed_id, seed_scores[seed_id], season, cursor)
 
     print(f"\nUpdating run scores - {datetime.now()}")
-    for match_id in run_scores:
-        db.update_run(
-            cursor,
-            match_id,
-            run_scores[match_id][0],
-            {"score": run_scores[match_id][1]},
-            overwrite=True
-        )
+    cursor.executemany(
+        "UPDATE runs SET score = ? WHERE match_id = ? AND player_uuid = ?",
+        [(score, match_id, uuid) for match_id, (uuid, score) in run_scores.items()],
+    )
 
     db.finish(conn)
 
@@ -463,4 +460,4 @@ async def analyse(season, filename="playerbase.json"):
 
 
 if __name__ == "__main__":
-    asyncio.run(analyse(12))
+    asyncio.run(analyse(11))
