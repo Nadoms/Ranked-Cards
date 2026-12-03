@@ -15,7 +15,7 @@ from rankedutils import constants
 from rankedutils.word import process_split
 
 
-def main(response, num_comps, detailed_matches, player_season, compare_season, rank_filter=None):
+def main(response, num_comps, detailed_matches, player_season, compare_season, rank_filter=None, use_median=False):
     uuid = response["uuid"]
     elo = response["seasonResult"]["last"]["eloRate"]
     if elo:
@@ -26,25 +26,50 @@ def main(response, num_comps, detailed_matches, player_season, compare_season, r
     then = process_split(then, "Finding skin")
 
     season_suffix = "" if int(compare_season) == constants.SEASON else f"_s{compare_season}"
+    mdn_suffix = "" if not use_median else "_mdn"
     playerbase_file = Path("src") / "database" / f"playerbase{season_suffix}.json"
 
     with open(playerbase_file, "r") as f:
         playerbase = json.load(f)
     general_comments = get_comments.main(
-        response, detailed_matches, elo, player_season, compare_season, rank_filter, playerbase["stats"]
+        response,
+        detailed_matches,
+        elo,
+        player_season,
+        compare_season,
+        rank_filter,
+        use_median,
+        playerbase["stats"],
     )
     then = process_split(then, "Generating insights")
     split_comm, split_polygon, split_chart, fortblind_polygon, fortblind_chart = split_insights.main(
-        uuid, detailed_matches, elo, player_season, num_comps, rank_filter, playerbase["split"]
+        uuid,
+        detailed_matches,
+        elo,
+        player_season,
+        num_comps,
+        rank_filter,
+        use_median,
+        playerbase[f"split{mdn_suffix}"],
     )
     then = process_split(then, "Recognising split performance")
     ow_comm, ow_polygon, ow_chart = ow_insights.main(
-        uuid, detailed_matches, rank_filter, playerbase["ow"]
+        uuid,
+        detailed_matches,
+        rank_filter,
+        use_median,
+        playerbase[f"ow{mdn_suffix}"],
     )
     then = process_split(then, "Recognising OW performance")
     if int(player_season) >= 5 and int(compare_season) >= 5:
         bastion_comm, bastion_polygon, bastion_chart = bastion_insights.main(
-            uuid, detailed_matches, elo, player_season, rank_filter, playerbase["bastion"]
+            uuid,
+            detailed_matches,
+            elo,
+            player_season,
+            rank_filter,
+            use_median,
+            playerbase[f"bastion{mdn_suffix}"],
         )
         then = process_split(then, "Recognising bastion performance")
     else:

@@ -51,13 +51,14 @@ PERCENTILES = [0.3, 0.5, 0.7, 0.9, 0.95, 1.0]
 PERCENTILE_COLOURS = ["#888888", "#b3c4c9", "#86b8db", "#50fe50", "#3f82ff", "#ffd700"]
 
 
-def main(uuid, detailed_matches, elo, player_season, num_comps, rank_filter, splits_final_boss):
+def main(uuid, detailed_matches, elo, player_season, num_comps, rank_filter, use_median, splits_final_boss):
     info_splits, death_splits = get_avg_splits(
         uuid, detailed_matches
     )
-    ranked_splits = get_ranked_splits(info_splits["self"]["avg"], rank_filter, splits_final_boss)
+    avg_type = "avg" if not use_median else "mdn"
+    ranked_splits = get_ranked_splits(info_splits["self"][avg_type], rank_filter, splits_final_boss)
     polygon = get_polygon(ranked_splits)
-    polygon = add_text(polygon, info_splits["self"]["avg"], ranked_splits, rank_filter)
+    polygon = add_text(polygon, info_splits["self"][avg_type], ranked_splits, rank_filter)
     chart = get_chart(
         info_splits["timesaves"],
         info_splits["self"]["wins"],
@@ -66,7 +67,7 @@ def main(uuid, detailed_matches, elo, player_season, num_comps, rank_filter, spl
     )
 
     fortblind_polygon = get_polygon(ranked_splits, combine_fortblind=True)
-    fortblind_polygon = add_text(fortblind_polygon, info_splits["self"]["avg"], ranked_splits, rank_filter, combine_fortblind=True)
+    fortblind_polygon = add_text(fortblind_polygon, info_splits["self"][avg_type], ranked_splits, rank_filter, combine_fortblind=True)
     fortblind_chart = get_chart(
         info_splits["timesaves"],
         info_splits["self"]["wins"],
@@ -85,7 +86,7 @@ def main(uuid, detailed_matches, elo, player_season, num_comps, rank_filter, spl
         comments["player_deaths"], comments["opp_deaths"] = get_death_comments(
             death_splits, elo, rank_filter
         )
-    comments["best"], comments["worst"] = get_best_worst(ranked_splits, info_splits["self"]["avg"])
+    comments["best"], comments["worst"] = get_best_worst(ranked_splits, info_splits["self"][avg_type])
 
     return comments, polygon, chart, fortblind_polygon, fortblind_chart
 
@@ -95,13 +96,17 @@ def get_avg_splits(uuid, detailed_matches):
         "self": {
             "completions": EMPTY_SPLITS_F.copy(),
             "time": EMPTY_SPLITS_F.copy(),
+            "times": NULL_SPLITS_ENDLESS_F.copy(),
             "avg": EMPTY_SPLITS_F.copy(),
+            "mdn": EMPTY_SPLITS_F.copy(),
             "wins": EMPTY_SPLITS_ENDLESS_F.copy(),
         },
         "opp": {
             "completions": EMPTY_SPLITS_F.copy(),
             "time": EMPTY_SPLITS_F.copy(),
+            "times": NULL_SPLITS_ENDLESS_F.copy(),
             "avg": EMPTY_SPLITS_F.copy(),
+            "mdn": EMPTY_SPLITS_F.copy(),
             "wins": EMPTY_SPLITS_ENDLESS_F.copy(),
         },
         "timesaves": None
@@ -223,8 +228,10 @@ def get_avg_splits(uuid, detailed_matches):
         for split in SPLITS_F:
             if info_splits[player_type]["completions"][split] == 0:
                 info_splits[player_type]["avg"][split] = 1000000000000
+                info_splits[player_type]["mdn"][split] = 1000000000000
             else:
                 info_splits[player_type]["avg"][split] = round(info_splits[player_type]["time"][split] / info_splits[player_type]["completions"][split])
+                info_splits[player_type]["mdn"][split] = round(np.median(info_splits[player_type]["times"][split]))
 
         for split in constants.SPLITS:
             if death_splits[player_type]["enters"][split] == 0:

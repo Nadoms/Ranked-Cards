@@ -46,6 +46,7 @@ def main(response, detailed_matches, elo, player_season, compare_season, rank_fi
     )
     sb = int(response["statistics"]["season"]["bestTime"]["ranked"])
     avg = games.get_avg_completion(response, "season")
+    mdn = games.get_mdn_completion(detailed_matches)
     ffl = games.get_ff_loss(response, "season")
     comprate = games.get_completion_rate(response, "season")
     chokerate, resilience, momentum = insight.fast_misc_stats(response["uuid"], detailed_matches)
@@ -58,6 +59,11 @@ def main(response, detailed_matches, elo, player_season, compare_season, rank_fi
         f"Avg Finish: `{numb.digital_time(avg)}`",
         percentify(get_attr_ranked(avg, "avg", rank_filter, stats)),
         f"Equal to {rank.get_elo_equivalent(avg, 'avg', compare_season)} S{compare_season} Elo",
+    ]
+    general_comments["mdn"] = [
+        f"Mdn Finish: `{numb.digital_time(mdn)}`",
+        percentify(get_attr_ranked(mdn, "mdn", rank_filter, stats)),
+        f"Equal to {rank.get_elo_equivalent(mdn, 'mdn', compare_season)} S{compare_season} Elo",
     ]
     if not elo:
         general_comments["elo"] = [f"Elo: `-`"]

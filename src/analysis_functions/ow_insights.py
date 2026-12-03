@@ -31,8 +31,8 @@ PERCENTILES = [0.3, 0.5, 0.7, 0.9, 0.95, 1.0]
 PERCENTILE_COLOURS = ["#888888", "#b3c4c9", "#86b8db", "#50fe50", "#3f82ff", "#ffd700"]
 
 
-def main(uuid, detailed_matches, rank_filter, ows_final_boss):
-    info_ows = get_avg_ows(uuid, detailed_matches)
+def main(uuid, detailed_matches, rank_filter, use_median, ows_final_boss):
+    info_ows = get_avg_ows(uuid, detailed_matches, use_median)
     ranked_ows = get_ranked_ows(info_ows["self"]["avg"], rank_filter, ows_final_boss)
     polygon = get_polygon(ranked_ows)
     polygon = add_text(polygon, info_ows["self"]["avg"], ranked_ows, rank_filter)

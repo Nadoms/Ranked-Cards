@@ -541,7 +541,7 @@ async def analysis(
         description="How many matches to select for analysis. Lower sample size means lower confidence.",
         default="Last 300",
         choices=[
-            "Last 1000",
+            "All matches",
             "Last 300",
             "Last 100",
             "Last 50",
@@ -553,6 +553,13 @@ async def analysis(
         description="What calibre of player to compare your stats to.",
         default="All",
         choices=["All"] + rank.RANKS[:-1]
+    ),
+    use_median: bool = SlashOption(
+        "use_median",
+        required=False,
+        description="Whether to use medians instead of means for all averaged stats.",
+        default=True,
+        choices=[True, False]
     ),
 ):
     connected = False
@@ -611,7 +618,7 @@ async def analysis(
     rank_filter = rank.str_to_rank(rank_filter)
 
     try:
-        anal = analysing.main(response, num_comps, detailed_matches, player_season, compare_season, rank_filter)
+        anal = analysing.main(response, num_comps, detailed_matches, player_season, compare_season, rank_filter, use_median)
     except FileExistsError:
         print("Not enough players in rank to compare to.")
         await interaction.followup.send(

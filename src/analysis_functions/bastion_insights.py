@@ -32,9 +32,9 @@ PERCENTILES = [0.3, 0.5, 0.7, 0.9, 0.95, 1.0]
 PERCENTILE_COLOURS = ["#888888", "#b3c4c9", "#86b8db", "#50fe50", "#3f82ff", "#ffd700"]
 
 
-def main(uuid, detailed_matches, elo, player_season, rank_filter, bastions_final_boss):
+def main(uuid, detailed_matches, elo, player_season, rank_filter, use_median, bastions_final_boss):
     info_bastions, death_bastions = get_avg_bastions(
-        uuid, detailed_matches
+        uuid, detailed_matches, use_median
     )
     ranked_bastions = get_ranked_bastions(info_bastions["self"]["avg"], rank_filter, bastions_final_boss)
     polygon = get_polygon(ranked_bastions)
