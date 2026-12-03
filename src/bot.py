@@ -554,8 +554,8 @@ async def analysis(
         default="All",
         choices=["All"] + rank.RANKS[:-1]
     ),
-    use_median: bool = SlashOption(
-        "use_median",
+    use_mdn: bool = SlashOption(
+        "use_mdn",
         required=False,
         description="Whether to use medians instead of means for all averaged stats.",
         default=True,
@@ -618,7 +618,7 @@ async def analysis(
     rank_filter = rank.str_to_rank(rank_filter)
 
     try:
-        anal = analysing.main(response, num_comps, detailed_matches, player_season, compare_season, rank_filter, use_median)
+        anal = analysing.main(response, num_comps, detailed_matches, player_season, compare_season, rank_filter, use_mdn)
     except FileExistsError:
         print("Not enough players in rank to compare to.")
         await interaction.followup.send(

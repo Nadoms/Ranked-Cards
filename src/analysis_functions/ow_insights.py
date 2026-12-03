@@ -31,11 +31,12 @@ PERCENTILES = [0.3, 0.5, 0.7, 0.9, 0.95, 1.0]
 PERCENTILE_COLOURS = ["#888888", "#b3c4c9", "#86b8db", "#50fe50", "#3f82ff", "#ffd700"]
 
 
-def main(uuid, detailed_matches, rank_filter, use_median, ows_final_boss):
-    info_ows = get_avg_ows(uuid, detailed_matches, use_median)
-    ranked_ows = get_ranked_ows(info_ows["self"]["avg"], rank_filter, ows_final_boss)
+def main(uuid, detailed_matches, rank_filter, use_mdn, ows_final_boss):
+    info_ows = get_avg_ows(uuid, detailed_matches)
+    avg_type = "avg" if not use_mdn else "mdn"
+    ranked_ows = get_ranked_ows(info_ows["self"][avg_type], rank_filter, ows_final_boss)
     polygon = get_polygon(ranked_ows)
-    polygon = add_text(polygon, info_ows["self"]["avg"], ranked_ows, rank_filter)
+    polygon = add_text(polygon, info_ows["self"][avg_type], ranked_ows, rank_filter)
     chart = get_chart(
         info_ows["timesaves"],
         info_ows["self"]["wins"],
@@ -49,7 +50,7 @@ def main(uuid, detailed_matches, rank_filter, use_median, ows_final_boss):
         f"{len(detailed_matches)} games were used in analysing this player's overworlds. {get_sample_size(len(detailed_matches))}"
     )
     comments["count"] = get_count(info_ows["self"]["completions"])
-    comments["best"], comments["worst"] = get_best_worst(ranked_ows, info_ows["self"]["avg"])
+    comments["best"], comments["worst"] = get_best_worst(ranked_ows, info_ows["self"][avg_type])
 
     return comments, polygon, chart
 
@@ -59,13 +60,17 @@ def get_avg_ows(uuid, detailed_matches):
         "self": {
             "completions": EMPTY_OWS.copy(),
             "time": EMPTY_OWS.copy(),
+            "times": {ow: [] for ow in OWS},
             "avg": EMPTY_OWS.copy(),
+            "mdn": EMPTY_OWS.copy(),
             "wins": EMPTY_OWS.copy(),
         },
         "opp": {
             "completions": EMPTY_OWS.copy(),
             "time": EMPTY_OWS.copy(),
+            "times": {ow: [] for ow in OWS},
             "avg": EMPTY_OWS.copy(),
+            "mdn": EMPTY_OWS.copy(),
             "wins": EMPTY_OWS.copy(),
         },
         "timesaves": None
@@ -86,6 +91,7 @@ def get_avg_ows(uuid, detailed_matches):
 
             if event["type"] == "story.enter_the_nether":
                 info_ows[player_type]["time"][ow_type] += event["time"] - ow_entry[player_type]
+                info_ows[player_type]["times"][ow_type].append(event["time"] - ow_entry[player_type])
                 info_ows[player_type]["completions"][ow_type] += 1
 
                 if first_nether[player_type] is None:
@@ -111,8 +117,10 @@ def get_avg_ows(uuid, detailed_matches):
         for ow_type in OWS:
             if info_ows[player_type]["completions"][ow_type] == 0:
                 info_ows[player_type]["avg"][ow_type] = 1000000000000
+                info_ows[player_type]["mdn"][ow_type] = 1000000000000
             else:
                 info_ows[player_type]["avg"][ow_type] = round(info_ows[player_type]["time"][ow_type] / info_ows[player_type]["completions"][ow_type])
+                info_ows[player_type]["mdn"][ow_type] = round(np.median(info_ows[player_type]["times"][ow_type]))
 
     return info_ows
 

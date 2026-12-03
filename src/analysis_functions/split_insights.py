@@ -51,11 +51,11 @@ PERCENTILES = [0.3, 0.5, 0.7, 0.9, 0.95, 1.0]
 PERCENTILE_COLOURS = ["#888888", "#b3c4c9", "#86b8db", "#50fe50", "#3f82ff", "#ffd700"]
 
 
-def main(uuid, detailed_matches, elo, player_season, num_comps, rank_filter, use_median, splits_final_boss):
+def main(uuid, detailed_matches, elo, player_season, num_comps, rank_filter, use_mdn, splits_final_boss):
     info_splits, death_splits = get_avg_splits(
         uuid, detailed_matches
     )
-    avg_type = "avg" if not use_median else "mdn"
+    avg_type = "avg" if not use_mdn else "mdn"
     ranked_splits = get_ranked_splits(info_splits["self"][avg_type], rank_filter, splits_final_boss)
     polygon = get_polygon(ranked_splits)
     polygon = add_text(polygon, info_splits["self"][avg_type], ranked_splits, rank_filter)
@@ -96,7 +96,7 @@ def get_avg_splits(uuid, detailed_matches):
         "self": {
             "completions": EMPTY_SPLITS_F.copy(),
             "time": EMPTY_SPLITS_F.copy(),
-            "times": NULL_SPLITS_ENDLESS_F.copy(),
+            "times": {split: [] for split in SPLITS_F},
             "avg": EMPTY_SPLITS_F.copy(),
             "mdn": EMPTY_SPLITS_F.copy(),
             "wins": EMPTY_SPLITS_ENDLESS_F.copy(),
@@ -104,7 +104,7 @@ def get_avg_splits(uuid, detailed_matches):
         "opp": {
             "completions": EMPTY_SPLITS_F.copy(),
             "time": EMPTY_SPLITS_F.copy(),
-            "times": NULL_SPLITS_ENDLESS_F.copy(),
+            "times": {split: [] for split in SPLITS_F},
             "avg": EMPTY_SPLITS_F.copy(),
             "mdn": EMPTY_SPLITS_F.copy(),
             "wins": EMPTY_SPLITS_ENDLESS_F.copy(),
@@ -167,6 +167,7 @@ def get_avg_splits(uuid, detailed_matches):
                 split_length = event["time"] - prev_time[player_type]
 
                 info_splits[player_type]["time"][prev_event[player_type]] += split_length
+                info_splits[player_type]["times"][prev_event[player_type]].append(split_length)
                 info_splits[player_type]["completions"][prev_event[player_type]] += 1
 
                 prev_time[player_type] = event["time"]
@@ -193,6 +194,7 @@ def get_avg_splits(uuid, detailed_matches):
                     if in_fort[player_type]:
                         info_splits[player_type]["completions"]["fortblind"] += 1
                         info_splits[player_type]["time"]["fortblind"] += event["time"] - fort_time[player_type]
+                        info_splits[player_type]["times"]["fortblind"].append(event["time"] - fort_time[player_type])
                     if entered_fort[player_type] and "story.follow_ender_eye" not in seen_splits[player_type]:
                         split_times_persistent[player_type]["fortblind"] = event["time"] - first_fort_time[player_type]
 
@@ -205,6 +207,7 @@ def get_avg_splits(uuid, detailed_matches):
             player_type = "self" if match["result"]["uuid"] == uuid else "opp"
             split_length = match["result"]["time"] - prev_time[player_type]
             info_splits[player_type]["time"][prev_event[player_type]] += split_length
+            info_splits[player_type]["times"][prev_event[player_type]].append(split_length)
             info_splits[player_type]["completions"][prev_event[player_type]] += 1
 
         for split in SPLITS_FNE:

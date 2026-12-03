@@ -32,13 +32,14 @@ PERCENTILES = [0.3, 0.5, 0.7, 0.9, 0.95, 1.0]
 PERCENTILE_COLOURS = ["#888888", "#b3c4c9", "#86b8db", "#50fe50", "#3f82ff", "#ffd700"]
 
 
-def main(uuid, detailed_matches, elo, player_season, rank_filter, use_median, bastions_final_boss):
+def main(uuid, detailed_matches, elo, player_season, rank_filter, use_mdn, bastions_final_boss):
     info_bastions, death_bastions = get_avg_bastions(
-        uuid, detailed_matches, use_median
+        uuid, detailed_matches
     )
-    ranked_bastions = get_ranked_bastions(info_bastions["self"]["avg"], rank_filter, bastions_final_boss)
+    avg_type = "avg" if not use_mdn else "mdn"
+    ranked_bastions = get_ranked_bastions(info_bastions["self"][avg_type], rank_filter, bastions_final_boss)
     polygon = get_polygon(ranked_bastions)
-    polygon = add_text(polygon, info_bastions["self"]["avg"], ranked_bastions, rank_filter)
+    polygon = add_text(polygon, info_bastions["self"][avg_type], ranked_bastions, rank_filter)
     chart = get_chart(
         info_bastions["timesaves"],
         info_bastions["self"]["wins"],
@@ -57,7 +58,7 @@ def main(uuid, detailed_matches, elo, player_season, rank_filter, use_median, ba
         comments["player_deaths"], comments["opp_deaths"] = get_death_comments(
             death_bastions, elo, rank_filter
         )
-    comments["best"], comments["worst"] = get_best_worst(ranked_bastions, info_bastions["self"]["avg"])
+    comments["best"], comments["worst"] = get_best_worst(ranked_bastions, info_bastions["self"][avg_type])
 
     return comments, polygon, chart
 
@@ -67,13 +68,17 @@ def get_avg_bastions(uuid, detailed_matches):
         "self": {
             "completions": EMPTY_BASTIONS.copy(),
             "time": EMPTY_BASTIONS.copy(),
+            "times": {bastion: [] for bastion in BASTION_TYPES},
             "avg": EMPTY_BASTIONS.copy(),
+            "mdn": EMPTY_BASTIONS.copy(),
             "wins": EMPTY_BASTIONS.copy(),
         },
         "opp": {
             "completions": EMPTY_BASTIONS.copy(),
             "time": EMPTY_BASTIONS.copy(),
+            "times": {bastion: [] for bastion in BASTION_TYPES},
             "avg": EMPTY_BASTIONS.copy(),
+            "mdn": EMPTY_BASTIONS.copy(),
             "wins": EMPTY_BASTIONS.copy(),
         },
         "timesaves": None
@@ -146,6 +151,7 @@ def get_avg_bastions(uuid, detailed_matches):
                     bastion_exit[player_type] = event["time"]
                     bastion_length = bastion_exit[player_type] - bastion_entry[player_type]
                     info_bastions[player_type]["time"][bastion_type] += bastion_length
+                    info_bastions[player_type]["times"][bastion_type].append(bastion_length)
                     info_bastions[player_type]["completions"][bastion_type] += 1
 
                     if bastion_length_persistent[player_type] is None:
@@ -170,8 +176,10 @@ def get_avg_bastions(uuid, detailed_matches):
         for bastion in BASTION_TYPES:
             if info_bastions[player_type]["completions"][bastion] == 0:
                 info_bastions[player_type]["avg"][bastion] = 1000000000000
+                info_bastions[player_type]["mdn"][bastion] = 1000000000000
             else:
                 info_bastions[player_type]["avg"][bastion] = round(info_bastions[player_type]["time"][bastion] / info_bastions[player_type]["completions"][bastion])
+                info_bastions[player_type]["mdn"][bastion] = round(np.median(info_bastions[player_type]["times"][bastion]))
             if death_bastions[player_type]["enters"][bastion] == 0:
                 death_bastions[player_type]["rate"][bastion] = 0
             else:
