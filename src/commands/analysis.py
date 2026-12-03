@@ -38,7 +38,6 @@ def main(response, num_comps, detailed_matches, player_season, compare_season, r
         player_season,
         compare_season,
         rank_filter,
-        use_mdn,
         playerbase["stats"],
     )
     then = process_split(then, "Generating insights")

@@ -46,7 +46,7 @@ def main(response, detailed_matches, elo, player_season, compare_season, rank_fi
     )
     sb = int(response["statistics"]["season"]["bestTime"]["ranked"])
     avg = games.get_avg_completion(response, "season")
-    mdn = games.get_mdn_completion(detailed_matches)
+    mdn = games.get_mdn_completion(response["uuid"], detailed_matches)
     ffl = games.get_ff_loss(response, "season")
     comprate = games.get_completion_rate(response, "season")
     chokerate, resilience, momentum = insight.fast_misc_stats(response["uuid"], detailed_matches)

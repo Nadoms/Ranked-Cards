@@ -557,7 +557,7 @@ async def analysis(
     use_mdn: bool = SlashOption(
         "use_mdn",
         required=False,
-        description="Whether to use medians instead of means for all averaged stats.",
+        description="Whether to use medians instead of means for all averaged stats. Less punishing for inconsistency.",
         default=True,
         choices=[True, False]
     ),
@@ -663,7 +663,7 @@ async def analysis(
     field_no = 0
     gen_comms = comments["general"]
     for key in gen_comms:
-        if key == "title" or key == "description":
+        if key == "title" or key == "description" or key == ("avg" if use_mdn else "mdn"):
             continue
         else:
             value = "\n".join(f"➢ {v}" for v in gen_comms[key][1:])

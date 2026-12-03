@@ -58,7 +58,7 @@ def main(uuid, detailed_matches, elo, player_season, num_comps, rank_filter, use
     avg_type = "avg" if not use_mdn else "mdn"
     ranked_splits = get_ranked_splits(info_splits["self"][avg_type], rank_filter, splits_final_boss)
     polygon = get_polygon(ranked_splits)
-    polygon = add_text(polygon, info_splits["self"][avg_type], ranked_splits, rank_filter)
+    polygon = add_text(polygon, info_splits["self"][avg_type], ranked_splits, rank_filter, use_mdn)
     chart = get_chart(
         info_splits["timesaves"],
         info_splits["self"]["wins"],
@@ -67,7 +67,7 @@ def main(uuid, detailed_matches, elo, player_season, num_comps, rank_filter, use
     )
 
     fortblind_polygon = get_polygon(ranked_splits, combine_fortblind=True)
-    fortblind_polygon = add_text(fortblind_polygon, info_splits["self"][avg_type], ranked_splits, rank_filter, combine_fortblind=True)
+    fortblind_polygon = add_text(fortblind_polygon, info_splits["self"][avg_type], ranked_splits, rank_filter, use_mdn, combine_fortblind=True)
     fortblind_chart = get_chart(
         info_splits["timesaves"],
         info_splits["self"]["wins"],
@@ -77,7 +77,8 @@ def main(uuid, detailed_matches, elo, player_season, num_comps, rank_filter, use
     )
 
     comments = {}
-    comments["title"] = f"Split Performance"
+    median_text = " (Mdn)" if use_mdn else ""
+    comments["title"] = f"Split Performance{median_text}"
     comments["description"] = (
         f"{len(detailed_matches)} games (with {num_comps} completions) were used in analysing this player's splits. {get_sample_size(num_comps)}"
     )
@@ -360,7 +361,7 @@ def get_polygon(ranked_splits, combine_fortblind=False):
     return polygon
 
 
-def add_text(polygon, average_splits, ranked_splits, rank_filter, combine_fortblind=False):
+def add_text(polygon, average_splits, ranked_splits, rank_filter, use_mdn, combine_fortblind=False):
     angles = ANGLES_F if combine_fortblind else ANGLES
     splits = SPLITS_C if combine_fortblind else constants.SPLITS
     sides = SIDES_F if combine_fortblind else SIDES
@@ -369,14 +370,15 @@ def add_text(polygon, average_splits, ranked_splits, rank_filter, combine_fortbl
     text_prop = INIT_PROP * 0.95
     xy = []
 
-    big_size = 50
+    big_size = 40 if use_mdn else 50
     big_font = ImageFont.truetype("minecraft_font.ttf", big_size)
     title_size = 30
     title_font = ImageFont.truetype("minecraft_font.ttf", title_size)
     stat_size = 25
     stat_font = ImageFont.truetype("minecraft_font.ttf", stat_size)
 
-    big_title = "Split Performance"
+    median_text = " (Mdn)" if use_mdn else ""
+    big_title = f"Split Performance{median_text}"
     big_x = int((IMG_SIZE_X - word.calc_length(big_title, big_size)) / 2)
     big_y = OFFSET_Y
 
