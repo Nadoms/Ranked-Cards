@@ -15,7 +15,7 @@ from rankedutils import constants
 from rankedutils.word import process_split
 
 
-def main(response, num_comps, detailed_matches, player_season, compare_season, rank_filter=None, use_mdn=False):
+def main(response, num_comps, detailed_matches, player_season, compare_season, rank_filter=None, use_median=False):
     uuid = response["uuid"]
     elo = response["seasonResult"]["last"]["eloRate"]
     if elo:
@@ -26,7 +26,7 @@ def main(response, num_comps, detailed_matches, player_season, compare_season, r
     then = process_split(then, "Finding skin")
 
     season_suffix = "" if int(compare_season) == constants.SEASON else f"_s{compare_season}"
-    mdn_suffix = "" if not use_mdn else "_mdn"
+    mdn_suffix = "" if not use_median else "_mdn"
     playerbase_file = Path("src") / "database" / f"playerbase{season_suffix}.json"
 
     with open(playerbase_file, "r") as f:
@@ -48,7 +48,7 @@ def main(response, num_comps, detailed_matches, player_season, compare_season, r
         player_season,
         num_comps,
         rank_filter,
-        use_mdn,
+        use_median,
         playerbase[f"split{mdn_suffix}"],
     )
     then = process_split(then, "Recognising split performance")
@@ -56,7 +56,7 @@ def main(response, num_comps, detailed_matches, player_season, compare_season, r
         uuid,
         detailed_matches,
         rank_filter,
-        use_mdn,
+        use_median,
         playerbase[f"ow{mdn_suffix}"],
     )
     then = process_split(then, "Recognising OW performance")
@@ -67,7 +67,7 @@ def main(response, num_comps, detailed_matches, player_season, compare_season, r
             elo,
             player_season,
             rank_filter,
-            use_mdn,
+            use_median,
             playerbase[f"bastion{mdn_suffix}"],
         )
         then = process_split(then, "Recognising bastion performance")

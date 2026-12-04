@@ -31,12 +31,12 @@ PERCENTILES = [0.3, 0.5, 0.7, 0.9, 0.95, 1.0]
 PERCENTILE_COLOURS = ["#888888", "#b3c4c9", "#86b8db", "#50fe50", "#3f82ff", "#ffd700"]
 
 
-def main(uuid, detailed_matches, rank_filter, use_mdn, ows_final_boss):
+def main(uuid, detailed_matches, rank_filter, use_median, ows_final_boss):
     info_ows = get_avg_ows(uuid, detailed_matches)
-    avg_type = "avg" if not use_mdn else "mdn"
+    avg_type = "avg" if not use_median else "mdn"
     ranked_ows = get_ranked_ows(info_ows["self"][avg_type], rank_filter, ows_final_boss)
     polygon = get_polygon(ranked_ows)
-    polygon = add_text(polygon, info_ows["self"][avg_type], ranked_ows, rank_filter, use_mdn)
+    polygon = add_text(polygon, info_ows["self"][avg_type], ranked_ows, rank_filter, use_median)
     chart = get_chart(
         info_ows["timesaves"],
         info_ows["self"]["wins"],
@@ -45,7 +45,7 @@ def main(uuid, detailed_matches, rank_filter, use_mdn, ows_final_boss):
     )
 
     comments = {}
-    median_text = " (Mdn)" if use_mdn else ""
+    median_text = " (Median)" if use_median else ""
     comments["title"] = f"Overworld Performance{median_text}"
     comments["description"] = (
         f"{len(detailed_matches)} games were used in analysing this player's overworlds. {get_sample_size(len(detailed_matches))}"
@@ -237,19 +237,19 @@ def get_polygon(ranked_ows):
     return polygon
 
 
-def add_text(polygon, average_ows, ranked_ows, rank_filter, use_mdn):
+def add_text(polygon, average_ows, ranked_ows, rank_filter, use_median):
     text_prop = INIT_PROP * 0.95
     xy = []
     titles = list(OW_NAMING.values())
 
-    big_size = 40 if use_mdn else 50
+    big_size = 40 if use_median else 50
     big_font = ImageFont.truetype("minecraft_font.ttf", big_size)
     title_size = 30
     title_font = ImageFont.truetype("minecraft_font.ttf", title_size)
     stat_size = 25
     stat_font = ImageFont.truetype("minecraft_font.ttf", stat_size)
 
-    median_text = " (Mdn)" if use_mdn else ""
+    median_text = " (Mdn)" if use_median else ""
     big_title = f"Overworld Performance{median_text}"
     big_x = int((IMG_SIZE_X - word.calc_length(big_title, big_size)) / 2)
     big_y = OFFSET_Y
