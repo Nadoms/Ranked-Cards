@@ -600,7 +600,10 @@ async def analysis(
 
     input_name = response["nickname"]
 
-    target_games = int(selection[5:])
+    if selection == "All matches":
+        target_games = 10000
+    else:
+        target_games = int(selection[5:])
     num_comps, detailed_matches = await games.get_detailed_matches(
         response, player_season, 3, target_games
     )
