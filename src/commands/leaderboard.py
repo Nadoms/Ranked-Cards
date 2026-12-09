@@ -309,7 +309,7 @@ class LBEmbeds():
 class CustomLBEmbeds(LBEmbeds):
 
     def __init__(self, max_page, lb_name, description, lb_type):
-        self.is_time = lb_type in ("avg", "split", "bastion", "ow")
+        self.is_time = lb_type in ("avg", "split", "bastion", "ow") or "mdn" in lb_type
         self.is_percentage = lb_type in ("winrate", "ffl", "comprate", "chokerate", "resilience")
         self.is_ratio = lb_type in ("momentum")
         self.is_long_time = lb_type in ("playtime")

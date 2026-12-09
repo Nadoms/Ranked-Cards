@@ -3,8 +3,9 @@ import math
 import numpy as np
 from PIL import Image, ImageColor, ImageDraw, ImageFont
 
-from rankedutils import constants, insight, numb, rank, word
+from rankedutils import constants, insight, numb, word
 from analysis_functions.bastion_insights import add_rank_img
+from analysis_functions.get_comments import get_attr_ranked
 
 SIDES = 5
 INIT_PROP = 1.8
@@ -129,24 +130,8 @@ def get_avg_ows(uuid, detailed_matches):
 def get_ranked_ows(average_ows, rank_filter, ows_final_boss):
     ranked_ows = {"bt": 0, "dt": 0, "rp": 0, "ship": 0, "village": 0}
 
-    lower, upper = rank.get_boundaries(rank_filter)
-
     for key in ows_final_boss:
-        ows_sample = [
-            attr[0]
-            for attr in ows_final_boss[key]
-            if rank_filter is None or (attr[1] and lower <= attr[1] < upper)
-        ]
-        ranked_ows[key] = np.searchsorted(
-            ows_sample,
-            average_ows[key],
-        )
-        if len(ows_sample) == 0:
-            ranked_ows[key] = 0
-        else:
-            ranked_ows[key] = round(
-                1 - ranked_ows[key] / len(ows_sample), 3
-            )
+        ranked_ows[key] = get_attr_ranked(average_ows[key], key, rank_filter, ows_final_boss)
 
     return ranked_ows
 
