@@ -3,7 +3,7 @@ import math
 import numpy as np
 from PIL import Image, ImageColor, ImageDraw, ImageFont
 
-from rankedutils import constants, insight, numb, rank, word
+from rankedutils import constants, insight, numb, word
 from analysis_functions.bastion_insights import add_rank_img
 from analysis_functions.get_comments import get_attr_ranked
 

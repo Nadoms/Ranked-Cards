@@ -1453,6 +1453,7 @@ async def leaderboard_ffl(
         lb_type,
         lb_name,
         lb_desc,
+        sample_size=sample_size,
     )
 
 
