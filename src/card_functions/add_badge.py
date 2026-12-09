@@ -125,7 +125,7 @@ def write(card, response):
 
 
 def get_badge(player_rank, size):
-    file = path.join("src", "pics", "ranks", f"rank_{player_rank.value}.png")
+    file = path.join("src", "pics", "ranks", f"rank_{min(player_rank.value, 5)}.png")
     badge = Image.open(file)
     badge = badge.resize(
         (round(badge.size[0] * size), round(badge.size[1] * size)), resample=Image.NEAREST

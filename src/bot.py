@@ -1026,6 +1026,13 @@ async def leaderboard_split(
         max_value=100,
         default=10,
     ),
+    use_median: bool = SlashOption(
+        "use_median",
+        required=False,
+        description="Whether to use the median instead of mean. Less punishing for inconsistency.",
+        default=False,
+        choices=[True, False]
+    ),
 ):
     lb_type = "split"
     await interaction.response.defer()
@@ -1045,6 +1052,7 @@ async def leaderboard_split(
         lb_desc,
         lb_subtype=split,
         sample_size=sample_size,
+        use_median=use_median,
     )
 
 
@@ -1082,6 +1090,13 @@ async def leaderboard_bastion(
         max_value=100,
         default=10,
     ),
+    use_median: bool = SlashOption(
+        "use_median",
+        required=False,
+        description="Whether to use the median instead of mean. Less punishing for inconsistency.",
+        default=False,
+        choices=[True, False]
+    ),
 ):
     lb_type = "bastion"
     await interaction.response.defer()
@@ -1101,6 +1116,7 @@ async def leaderboard_bastion(
         lb_desc,
         lb_subtype=bastion,
         sample_size=sample_size,
+        use_median=use_median,
     )
 
 
@@ -1138,6 +1154,13 @@ async def leaderboard_overworld(
         max_value=100,
         default=10,
     ),
+    use_median: bool = SlashOption(
+        "use_median",
+        required=False,
+        description="Whether to use the median instead of mean. Less punishing for inconsistency.",
+        default=False,
+        choices=[True, False]
+    ),
 ):
     lb_type = "ow"
     await interaction.response.defer()
@@ -1158,6 +1181,7 @@ async def leaderboard_overworld(
         lb_desc,
         lb_subtype=constants.OW_MAPPING[overworld.upper()],
         sample_size=sample_size,
+        use_median=use_median,
     )
 
 
@@ -1189,6 +1213,13 @@ async def leaderboard_average(
         max_value=100,
         default=5,
     ),
+    use_median: bool = SlashOption(
+        "use_median",
+        required=False,
+        description="Whether to use the median instead of mean. Less punishing for inconsistency.",
+        default=False,
+        choices=[True, False]
+    ),
 ):
     lb_type = "avg"
     await interaction.response.defer()
@@ -1207,6 +1238,7 @@ async def leaderboard_average(
         lb_name,
         lb_desc,
         sample_size=sample_size,
+        use_median=use_median,
     )
 
 
@@ -1275,7 +1307,7 @@ async def leaderboard_games(
     print(f"---\nFetching Matches Played Leaderboard for rank {rank_filter}")
     lb_name = f"Matches Played S{season}"
     lb_desc = (
-        f"These are the fastest players on average during S{season}"
+        f"These are the players who have the most games during S{season}"
         f"{' in ' + rank_filter if rank_filter != 'All' else ''}."
     )
     await generic_lb_response(
@@ -1421,7 +1453,6 @@ async def leaderboard_ffl(
         lb_type,
         lb_name,
         lb_desc,
-        sample_size=sample_size,
     )
 
 
@@ -1630,8 +1661,12 @@ async def generic_lb_response(
     lb_desc: str,
     lb_subtype: str | None = None,
     sample_size: int | None = None,
+    use_median: bool | None = None,
 ):
     input_name = get_name(interaction)
+    if use_median:
+        lb_name = "Median " + lb_name
+        lb_type = lb_type + "_mdn" if lb_type != "avg" else "mdn"
     season_suffix = "" if int(season) == constants.SEASON else f"_s{season}"
     with open(DATABASE_DIR / f"playerbase{season_suffix}.json") as f:
         lb = json.load(f)

@@ -7,6 +7,7 @@ from PIL import Image, ImageColor, ImageDraw, ImageFont
 
 from rankedutils import constants, word, numb, rank, insight
 from analysis_functions.bastion_insights import add_rank_img
+from analysis_functions.get_comments import get_attr_ranked
 
 SIDES = 7
 SIDES_F = SIDES - 1
@@ -248,25 +249,8 @@ def get_avg_splits(uuid, detailed_matches):
 
 def get_ranked_splits(average_splits, rank_filter, splits_final_boss):
     ranked_splits = EMPTY_SPLITS_F.copy()
-
-    lower, upper = rank.get_boundaries(rank_filter)
-
-    for key in splits_final_boss:
-        splits_sample = [
-            attr[0]
-            for attr in splits_final_boss[key]
-            if rank_filter is None or (attr[1] and lower <= attr[1] < upper)
-        ]
-        ranked_splits[key] = np.searchsorted(
-            splits_sample,
-            average_splits[key],
-        )
-        if len(splits_sample) == 0:
-            ranked_splits[key] = 0
-        else:
-            ranked_splits[key] = round(
-                1 - ranked_splits[key] / len(splits_sample), 3
-            )
+    for split in splits_final_boss:
+        ranked_splits[split] = get_attr_ranked(average_splits[split], split, rank_filter, splits_final_boss)
 
     return ranked_splits
 
@@ -674,7 +658,7 @@ def get_death_comments(death_splits, elo, rank_filter):
         player_rank = rank_filter
     file = path.join("src", "database", "deaths.json")
     with open(file, "r", encoding="UTF-8") as f:
-        overall_deaths = json.load(f)["splits"][str(player_rank.value)]
+        overall_deaths = json.load(f)["splits"][str(min(player_rank.value, 5))]
 
     max_diff = 0
     max_split = None

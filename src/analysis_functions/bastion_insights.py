@@ -7,6 +7,7 @@ from PIL import Image, ImageColor, ImageDraw, ImageFont
 
 from rankedutils import insight, word, numb, rank
 from card_functions import add_badge
+from analysis_functions.get_comments import get_attr_ranked
 
 SIDES = 4
 INIT_PROP = 1.8
@@ -192,24 +193,8 @@ def get_avg_bastions(uuid, detailed_matches):
 def get_ranked_bastions(average_bastions, rank_filter, bastions_final_boss):
     ranked_bastions = {"bridge": 0, "housing": 0, "stables": 0, "treasure": 0}
 
-    lower, upper = rank.get_boundaries(rank_filter)
-
     for key in bastions_final_boss:
-        bastions_sample = [
-            attr[0]
-            for attr in bastions_final_boss[key]
-            if rank_filter is None or (attr[1] and lower <= attr[1] < upper)
-        ]
-        ranked_bastions[key] = np.searchsorted(
-            bastions_sample,
-            average_bastions[key],
-        )
-        if len(bastions_sample) == 0:
-            ranked_bastions[key] = 0
-        else:
-            ranked_bastions[key] = round(
-                1 - ranked_bastions[key] / len(bastions_sample), 3
-            )
+        ranked_bastions[key] = get_attr_ranked(average_bastions[key], key, rank_filter, bastions_final_boss)
 
     return ranked_bastions
 
@@ -614,7 +599,7 @@ def get_death_comments(death_bastions, elo, rank_filter):
         player_rank = rank_filter
     file = path.join("src", "database", "deaths.json")
     with open(file, "r", encoding="UTF-8") as f:
-        overall_deaths = json.load(f)["bastions"][str(player_rank.value)]
+        overall_deaths = json.load(f)["bastions"][str(min(player_rank.value, 5))]
 
     max_diff = 0
     max_bastion = None

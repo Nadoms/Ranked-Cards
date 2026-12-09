@@ -120,10 +120,10 @@ def get_attr_ranked(value, attr_type, rank_filter, stats):
     if not attrs:
         raise FileExistsError("No players found in this rank to compare to.")
 
-    ranked_attr = round(np.searchsorted(attrs, value) / len(attrs), 3)
+    ranked_attr = np.searchsorted(attrs, value) / len(attrs)
     if attr_type not in higher_is_better:
         ranked_attr = 1 - ranked_attr
-    return ranked_attr
+    return round(ranked_attr, 3)
 
 
 def get_elo_info(elo):
