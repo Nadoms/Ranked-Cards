@@ -1,6 +1,7 @@
 import asyncio
 import json
 
+from array import array
 from datetime import datetime
 from pathlib import Path
 import sys
@@ -96,7 +97,7 @@ def collect_matches(season, cursor):
                 if event["type"] == "story.enter_the_nether":
                     ow_length = event["time"] - prev_time
                     if uuid not in times["ow"][constants.OW_MAPPING[seed_type]]:
-                        times["ow"][constants.OW_MAPPING[seed_type]][uuid] = []
+                        times["ow"][constants.OW_MAPPING[seed_type]][uuid] = array('i')
                     times["ow"][constants.OW_MAPPING[seed_type]][uuid].append(ow_length)
 
             # Dealing with bastions
@@ -114,14 +115,14 @@ def collect_matches(season, cursor):
                         bastion_exit = event["time"]
                         bastion_length = bastion_exit - bastion_entry
                         if uuid not in times["bastion"][bastion_type.lower()]:
-                            times["bastion"][bastion_type.lower()][uuid] = []
+                            times["bastion"][bastion_type.lower()][uuid] = array('i')
                         times["bastion"][bastion_type.lower()][uuid].append(bastion_length)
 
             # Dealing with splits
             if event["type"] in SPLIT_MAPPING:
                 split_length = event["time"] - prev_time
                 if uuid not in times["split"][curr_split]:
-                    times["split"][curr_split][uuid] = []
+                    times["split"][curr_split][uuid] = array('i')
                 times["split"][curr_split][uuid].append(split_length)
 
                 if event["type"] == "nether.find_fortress":
@@ -129,7 +130,7 @@ def collect_matches(season, cursor):
                     fort_time = event["time"]
                 elif event["type"] == "story.follow_ender_eye" and in_fort:
                     if uuid not in times["split"]["fortblind"]:
-                        times["split"]["fortblind"][uuid] = []
+                        times["split"]["fortblind"][uuid] = array('i')
                     times["split"]["fortblind"][uuid].append(event["time"] - fort_time)
 
                 prev_time = event["time"]
@@ -138,11 +139,11 @@ def collect_matches(season, cursor):
         if won and not forfeited:
             split_length = result_time - prev_time
             if uuid not in times["split"][curr_split]:
-                times["split"][curr_split][uuid] = []
+                times["split"][curr_split][uuid] = array('i')
             times["split"][curr_split][uuid].append(split_length)
 
             if uuid not in times["completion"]:
-                times["completion"][uuid] = []
+                times["completion"][uuid] = array('i')
             times["completion"][uuid].append(result_time)
 
             if uuid not in completion_history:
@@ -426,6 +427,8 @@ async def analyse(season, filename="playerbase.json"):
                     )
             ranked[performance][item] = sorted(ranked[performance][item], key=lambda x: x[0])
             ranked[performance_mdn][item] = sorted(ranked[performance_mdn][item], key=lambda x: x[0])
+
+    del times
 
     print(f"\nDumping insights into playerbase file - {datetime.now()}")
     playerbase_file = PROJECT_DIR / "database" / filename
