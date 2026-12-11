@@ -277,8 +277,10 @@ async def card(
             return
         connected = True
 
+    await interaction.response.defer()
+
     async def fail_get(msg):
-        await interaction.response.send_message(msg)
+        await interaction.followup.send(msg)
         update_records(interaction, "card", input_name, False)
 
     print(f"---\nGenerating card for {input_name}")
@@ -299,7 +301,6 @@ async def card(
         await fail_get(API_COOLDOWN_MSG)
         return
 
-    await interaction.response.defer()
 
     input_name = response["nickname"]
     uid, background = get_user_info(response, input_name)
@@ -366,8 +367,10 @@ async def plot(
             return
         connected = True
 
+    await interaction.response.defer()
+
     async def fail_get(msg):
-        await interaction.response.send_message(msg)
+        await interaction.followup.send(msg)
         update_records(interaction, "plot", input_name, False)
 
     print(f"---\nDrawing {type} graph for {input_name}")
@@ -388,7 +391,6 @@ async def plot(
         await fail_get(API_COOLDOWN_MSG)
         return
 
-    await interaction.response.defer()
 
     input_name = response["nickname"]
     matches = games.get_matches(response["nickname"], season, True)
@@ -443,6 +445,7 @@ async def match(
             update_records(interaction, "match", "Unknown", False)
             return
 
+        await interaction.response.defer()
         print(f"---\nFinding {input_name}'s last match")
         try:
             recent_matches = api.UserMatches(
@@ -450,12 +453,12 @@ async def match(
             ).get()
         except api.APIRateLimitError as e:
             print(e)
-            await interaction.response.send_message(API_COOLDOWN_MSG)
+            await interaction.followup.send(API_COOLDOWN_MSG)
             update_records(interaction, "match", "Unknown", False)
             return
 
         if recent_matches == []:
-            await interaction.response.send_message(
+            await interaction.followup.send(
                 f"Player has no ranked matches from this season. (`{input_name}`)"
             )
             update_records(interaction, "match", "Unknown", False)
@@ -469,8 +472,11 @@ async def match(
             if player["nickname"].lower() == input_name.lower()
         )
 
+    if not interaction.response.is_done():
+        await interaction.response.defer()
+
     async def fail_get(msg):
-        await interaction.response.send_message(msg)
+        await interaction.followup.send(msg)
         update_records(interaction, "match", match_id, False)
 
     print(f"---\nCharting match {match_id}")
@@ -486,13 +492,12 @@ async def match(
         return
 
     if response["type"] >= 3 or response["decayed"] == True:
-        await interaction.response.send_message(
+        await interaction.followup.send(
             f"Match must be a ranked or casual game. (`{match_id}`)"
         )
         update_records(interaction, "match", match_id, False)
         return
 
-    await interaction.response.defer()
 
     try:
         img = matching.main(response)
@@ -573,8 +578,10 @@ async def analysis(
             return
         connected = True
 
+    await interaction.response.defer()
+
     async def fail_get(msg):
-        await interaction.response.send_message(msg)
+        await interaction.followup.send(msg)
         update_records(interaction, "analysis", input_name, False)
 
     print(f"---\nAnalysing {input_name}'s games")
@@ -596,7 +603,6 @@ async def analysis(
         await fail_get(API_COOLDOWN_MSG)
         return
 
-    await interaction.response.defer()
 
     input_name = response["nickname"]
 
@@ -765,6 +771,8 @@ async def race(
     if race_no and race_no[0] == "#":
         race_no = race_no[1:]
 
+    await interaction.response.defer()
+
     print(f"---\nFinding details about weekly race #{race_no}")
     try:
         response = api.WeeklyRace(id=race_no).get()
@@ -772,7 +780,7 @@ async def race(
     except api.APINotFoundError as e:
         print(e)
         latest_race_id = api.WeeklyRace().get()["id"]
-        await interaction.response.send_message(
+        await interaction.followup.send(
             f"Weekly race not found (`#{race_no}`)."
             f"The latest race was weekly race `#{latest_race_id}`."
         )
@@ -781,11 +789,9 @@ async def race(
 
     except api.APIRateLimitError as e:
         print(e)
-        await interaction.response.send_message(API_COOLDOWN_MSG)
+        await interaction.followup.send(API_COOLDOWN_MSG)
         update_records(interaction, "race", race_no, False)
         return
-
-    await interaction.response.defer()
 
     try:
         race_embed = racing.main(response, input_name)
@@ -843,14 +849,14 @@ async def leaderboard_elo(
         response = api.EloLeaderboard(season=season, country=country_code).get()
     except api.APINotFoundError as e:
         print(e)
-        await interaction.response.send_message(
+        await interaction.followup.send(
             f"Error with finding leaderboard for season {season} in {country}"
         )
         update_records(interaction, "leaderboard", lb_type, False)
         return
     except api.APIRateLimitError as e:
         print(e)
-        await interaction.response.send_message(API_COOLDOWN_MSG)
+        await interaction.followup.send(API_COOLDOWN_MSG)
         update_records(interaction, "leaderboard", lb_type, False)
         return
 
@@ -902,14 +908,14 @@ async def leaderboard_phasepoints(
         response = api.PhaseLeaderboard(season=season, country=country_code).get()
     except api.APINotFoundError as e:
         print(e)
-        await interaction.response.send_message(
+        await interaction.followup.send(
             f"Error with finding leaderboard for season {season} in {country}"
         )
         update_records(interaction, "leaderboard", lb_type, False)
         return
     except api.APIRateLimitError as e:
         print(e)
-        await interaction.response.send_message(API_COOLDOWN_MSG)
+        await interaction.followup.send(API_COOLDOWN_MSG)
         update_records(interaction, "leaderboard", lb_type, False)
         return
 
@@ -966,14 +972,14 @@ async def leaderboard_completion(
         response = api.RecordLeaderboard(season=season).get()
     except api.APINotFoundError as e:
         print(e)
-        await interaction.response.send_message(
+        await interaction.followup.send(
             f"Error with finding leaderboard for season {season}"
         )
         update_records(interaction, "leaderboard", lb_type, False)
         return
     except api.APIRateLimitError as e:
         print(e)
-        await interaction.response.send_message(API_COOLDOWN_MSG)
+        await interaction.followup.send(API_COOLDOWN_MSG)
         update_records(interaction, "leaderboard", lb_type, False)
         return
 
@@ -1718,7 +1724,7 @@ async def live(interaction: Interaction):
         response = api.Live().get()
     except api.APIRateLimitError as e:
         print(e)
-        await interaction.response.send_message(API_COOLDOWN_MSG)
+        await interaction.followup.send(API_COOLDOWN_MSG)
         update_records(interaction, "live", type, False)
         return
 
