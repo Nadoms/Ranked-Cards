@@ -1,12 +1,3 @@
-"""Per-command error handling.
-
-Wrap a slash command body in ``CommandSession`` and raise a ``CommandError``
-subclass for any expected failure. The session sends one consistent reply,
-logs the failure via ``update_records`` and swallows the exception. Unexpected
-exceptions get a traceback reply. Set ``s.success = True`` when the command
-finishes to record a success.
-"""
-
 import json
 import traceback
 from os import getenv, path
@@ -17,9 +8,6 @@ from rankedutils import api
 
 TESTING_MODE = getenv("TESTING_MODE", "true").lower() == "true"
 
-API_COOLDOWN_MSG = "Too many commands have been issued! The Ranked API is cooling down... (~10 mins)"
-API_DOWN_MSG = "The Ranked API is not responding right now. Please try again in a moment."
-GENERIC_ERROR_MSG = "An error has occurred. <@298936021557706754> fix it pls:"
 CONNECT_CMD = "</connect:1149442234513637448>"
 MAX_TRACEBACK_CHARS = 1700
 
@@ -175,16 +163,23 @@ class CommandSession:
             await self.reply(exc.message)
         elif isinstance(exc, api.APIRateLimitError):
             print(exc)
-            await self.reply(API_COOLDOWN_MSG)
+            await self.reply(
+                "Too many commands have been issued! The Ranked API is cooling down... (~10 mins)"
+            )
         elif isinstance(exc, (api.APITimeoutError, json.JSONDecodeError)):
             print(f"{type(exc).__name__}: {exc}")
-            await self.reply(API_DOWN_MSG)
+            await self.reply(
+                "The Ranked API is not responding right now. Please try again in a moment."
+            )
         else:
             print("Error caught!")
             trace = traceback.format_exception(exc_type, exc, tb)
             trace = "".join(trace)
             print(trace)
-            await self.reply(f"{GENERIC_ERROR_MSG}\n```{trace[-MAX_TRACEBACK_CHARS:]}```")
+            await self.reply(
+                "An error has occurred. <@298936021557706754> fix it pls:\n"
+                f"```{trace[-MAX_TRACEBACK_CHARS:]}```"
+            )
 
         update_records(self.interaction, self.command, self.subject, False)
         return True
