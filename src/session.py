@@ -29,7 +29,6 @@ COMMAND_KEYS = {
 
 
 class CommandError(Exception):
-    """An expected failure. The message is sent to the user as is."""
 
     def __init__(self, message: str):
         super().__init__(message)
@@ -41,6 +40,7 @@ class NotConnected(CommandError):
 
 
 class PlayerNotFound(CommandError):
+
     def __init__(self, name: str, connected: bool = False):
         message = f"Player not found (`{name}`)."
         if connected:
@@ -49,6 +49,7 @@ class PlayerNotFound(CommandError):
 
 
 class MatchNotFound(CommandError):
+
     def __init__(self, match_id):
         super().__init__(f"Match not found (`{match_id}`).")
 
@@ -83,7 +84,6 @@ def update_records(interaction, command, subject, completed):
     key = COMMAND_KEYS[command]
     entry = stats["stats"].get(key, 0)
     if not isinstance(entry, dict):
-        # Older stats.json files stored a plain count, e.g. "helps": 42.
         entry = {"success": entry, "fail": 0}
     if "success" not in entry:
         entry["success"] = 0
@@ -117,7 +117,6 @@ class CommandSession:
             await self.interaction.response.defer()
 
     def resolve_name(self, input_name: str, get_name) -> str:
-        """Return input_name, or the caller's connected Minecraft name if none was given."""
         if input_name:
             return input_name
         input_name = get_name(self.interaction)
@@ -129,7 +128,6 @@ class CommandSession:
         return input_name
 
     async def get_player(self, name: str, **kwargs) -> dict:
-        """Fetch a player, raising PlayerNotFound if they don't exist."""
         try:
             response = api.User(name=name, **kwargs).get()
         except api.APINotFoundError:
