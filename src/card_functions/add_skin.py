@@ -19,7 +19,7 @@ async def get_skin(uuid):
             "User-Agent": constants.USER_AGENT
         }
         async with aiohttp.ClientSession(
-            headers=headers, timeout=aiohttp.ClientTimeout(total=10)
+            headers=headers, timeout=aiohttp.ClientTimeout(total=2)
         ) as session:
             async with session.get(
                 f"https://visage.surgeplay.com/full/832/{uuid}?y=20&p=0"

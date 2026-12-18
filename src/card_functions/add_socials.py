@@ -64,7 +64,7 @@ def get_twitch(response):
 
 
 async def write_pfp(card, x, pfp):
-    async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=10)) as session:
+    async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=2)) as session:
         async with session.get(pfp) as response:
             data = await response.read()
     y = 877

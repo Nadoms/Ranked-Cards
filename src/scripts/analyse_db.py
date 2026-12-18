@@ -1,4 +1,3 @@
-import asyncio
 import json
 
 from array import array
@@ -281,7 +280,7 @@ def update_seed(seed_id, seed_score, season, cursor):
     )
 
 
-async def analyse(season, filename="playerbase.json"):
+def analyse(season, filename="playerbase.json"):
     print(f"\n***\nAnalysing database (S{season}) - {datetime.now()}\n***")
     ranked = {
         "split": {"ow": [], "nether": [], "bastion": [], "fortress": [], "blind": [], "stronghold": [], "end": [], "fortblind": []},
@@ -445,7 +444,6 @@ async def analyse(season, filename="playerbase.json"):
             training_data[data_oi],
             filename
         )
-        await asyncio.sleep(0.1)
 
     print(f"\nUpdating seed scores - {datetime.now()}")
     for seed_id in seed_scores:
@@ -463,4 +461,4 @@ async def analyse(season, filename="playerbase.json"):
 
 
 if __name__ == "__main__":
-    asyncio.run(analyse(11))
+    analyse(11)

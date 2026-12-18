@@ -1759,13 +1759,15 @@ async def suggestions_loop():
 async def analysis_loop():
     await asyncio.sleep(60)
     while True:
-        await analyse_db.analyse(constants.SEASON)
+        await asyncio.to_thread(analyse_db.analyse, constants.SEASON)
         for season in ALL_SEASONS[:-1]:
             season = int(season)
             playerbase_file = f"playerbase_s{season}.json"
             manual_analysis = []
             if not (DATABASE_DIR / playerbase_file).exists() or season in manual_analysis:
-                await analyse_db.analyse(season, filename=playerbase_file)
+                await asyncio.to_thread(
+                    analyse_db.analyse, season, filename=playerbase_file
+                )
         await asyncio.sleep(86400)
 
 
