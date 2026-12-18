@@ -1,6 +1,13 @@
 {
     "users": [
         {
+            "minecraft": "Nadoms",
+            "discord": "298936021557706754",
+            "background": "bastion.jpg",
+            "cooldown": 1737587663,
+            "last_link": "https://discord.com/channels/735859906434957392/735859906434957396/1331763908914188319"
+        },
+        {
             "minecraft": "13Characters_",
             "discord": "219514007365746688",
             "background": "grass.jpg",
@@ -2077,13 +2084,6 @@
             "discord": "348458053672108032",
             "background": "grass.jpg",
             "cooldown": 1720454899,
-            "last_link": ""
-        },
-        {
-            "minecraft": "nadoms",
-            "discord": "298936021557706754",
-            "background": "grass.jpg",
-            "cooldown": 0,
             "last_link": ""
         }
     ]
