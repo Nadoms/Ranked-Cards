@@ -1,46 +1,46 @@
 {
     "stats": {
-        "totalCommands": 338645,
-        "totalGenerated": 326688,
-        "connectedUsers": 5753,
+        "totalCommands": 345512,
+        "totalGenerated": 333423,
+        "connectedUsers": 5846,
         "totalHidden": 2070,
         "cards": {
-            "success": 29584,
-            "fail": 2021
+            "success": 29856,
+            "fail": 2027
         },
         "plots": {
-            "success": 14355,
-            "fail": 517
+            "success": 14552,
+            "fail": 521
         },
         "matches": {
-            "success": 3430,
-            "fail": 477
+            "success": 3447,
+            "fail": 479
         },
         "analyses": {
-            "success": 227054,
-            "fail": 24241
+            "success": 232383,
+            "fail": 24599
         },
         "races": {
-            "success": 251,
+            "success": 253,
             "fail": 1
         },
         "leaderboards": {
-            "success": 20331,
-            "fail": 60
+            "success": 20864,
+            "fail": 61
         },
         "lives": {
-            "success": 1397,
+            "success": 1411,
             "fail": 0
         },
         "connects": {
-            "success": 4196,
-            "fail": 1514
+            "success": 4252,
+            "fail": 1554
         },
         "disconnects": {
-            "success": 162,
+            "success": 165,
             "fail": 14
         },
-        "backgrounds": 1100,
-        "helps": 1058
+        "backgrounds": 1103,
+        "helps": 1069
     }
 }
