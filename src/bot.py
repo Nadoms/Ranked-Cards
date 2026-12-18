@@ -10,7 +10,6 @@ from nextcord.ext import commands
 from os import getenv, path
 from dotenv import load_dotenv
 from time import monotonic, time
-import traceback
 
 load_dotenv()
 
@@ -25,12 +24,18 @@ from commands import (
 )
 from rankedutils import games, api, rank, constants, word, numb, db
 from scripts import analyse_db, construct_players, load_matches
+from session import (
+    CONNECT_CMD,
+    CommandError,
+    CommandSession,
+    MatchNotFound,
+    NotConnected,
+    NotEnoughData,
+)
 
 TESTING_MODE = getenv("TESTING_MODE", "true").lower() == "true"
 ALL_SEASONS = [str(season) for season in range(1, constants.SEASON + 1)]
 ALL_COUNTRIES = [country for country in leading.COUNTRY_MAPPING]
-API_COOLDOWN_MSG = "Too many commands have been issued! The Ranked API is cooling down... (~10 mins)"
-GENERIC_ERROR_MSG = "An error has occurred. <@298936021557706754> fix it pls:"
 ROOT_DIR = Path(__file__).parent
 DATABASE_DIR = ROOT_DIR / "database"
 MAX_CUSTOM_LB = 50
@@ -266,66 +271,31 @@ async def card(
         default="",
     ),
 ):
-    connected = False
-    if not input_name:
-        input_name = get_name(interaction)
-        if not input_name:
-            await interaction.response.send_message(
-                "Please connect your minecraft account to your discord with </connect:1149442234513637448> or specify a minecraft username.",
-            )
-            update_records(interaction, "card", "Unknown", False)
-            return
-        connected = True
+    async with CommandSession(interaction, "card") as s:
+        input_name = s.resolve_name(input_name, get_name)
 
-    await interaction.response.defer()
+        await s.defer()
 
-    async def fail_get(msg):
-        await interaction.followup.send(msg)
-        update_records(interaction, "card", input_name, False)
+        print(f"---\nGenerating card for {input_name}")
+        s.subject = input_name
+        response = await s.get_player(input_name)
 
-    print(f"---\nGenerating card for {input_name}")
-    try:
-        response = api.User(name=input_name).get()
+        input_name = response["nickname"]
+        uid, background = get_user_info(response, input_name)
+        user = await bot.fetch_user(uid)
+        pfp = user.avatar
+        if not pfp:
+            pfp = "https://cdn.discordapp.com/avatars/343108228890099713/1b4bf25c894af2c68410b0574135d150"
+        discord = str(user)
+        if discord[-2:] == "#0":
+            discord = discord[:-2]
 
-    except api.APINotFoundError as e:
-        print(e)
-        not_found = f"Player not found (`{input_name}`)."
-        if connected:
-            await fail_get(f"{not_found} Connect to your new Minecraft username with </connect:1149442234513637448>.")
-            return
-        await fail_get(not_found)
-        return
+        history = api.UserMatches(name=input_name, type=2).get()
 
-    except api.APIRateLimitError as e:
-        print(e)
-        await fail_get(API_COOLDOWN_MSG)
-        return
-
-
-    input_name = response["nickname"]
-    uid, background = get_user_info(response, input_name)
-    user = await bot.fetch_user(uid)
-    pfp = user.avatar
-    if not pfp:
-        pfp = "https://cdn.discordapp.com/avatars/343108228890099713/1b4bf25c894af2c68410b0574135d150"
-    discord = str(user)
-    if discord[-2:] == "#0":
-        discord = discord[:-2]
-
-    history = api.UserMatches(name=input_name, type=2).get()
-
-    try:
         img = carding.main(input_name, response, discord, pfp, background, history)
-    except Exception:
-        print("Error caught!")
-        traceback.print_exc()
-        await interaction.followup.send(f"{GENERIC_ERROR_MSG}\n```{traceback.format_exc()}```")
-        update_records(interaction, "card", input_name, False)
-        return
-
-    file = image_to_file(img, f"card_{input_name}.png")
-    await interaction.followup.send(file=file)
-    update_records(interaction, "card", input_name, True)
+        file = image_to_file(img, f"card_{input_name}.png")
+        await interaction.followup.send(file=file)
+        s.success = True
 
 
 @bot.slash_command(
@@ -356,70 +326,33 @@ async def plot(
         choices=ALL_SEASONS + ["Lifetime"],
     ),
 ):
-    connected = False
-    if not input_name:
-        input_name = get_name(interaction)
-        if not input_name:
-            await interaction.response.send_message(
-                "Please connect your minecraft account to your discord with </connect:1149442234513637448> or specify a minecraft username.",
-            )
-            update_records(interaction, "plot", "Unknown", False)
-            return
-        connected = True
+    async with CommandSession(interaction, "plot") as s:
+        input_name = s.resolve_name(input_name, get_name)
 
-    await interaction.response.defer()
+        await s.defer()
 
-    async def fail_get(msg):
-        await interaction.followup.send(msg)
-        update_records(interaction, "plot", input_name, False)
+        print(f"---\nDrawing {type} graph for {input_name}")
+        s.subject = input_name
+        response = await s.get_player(input_name)
 
-    print(f"---\nDrawing {type} graph for {input_name}")
-    try:
-        response = api.User(name=input_name).get()
+        input_name = response["nickname"]
+        matches = games.get_matches(response["nickname"], season, True)
 
-    except api.APINotFoundError as e:
-        print(e)
-        not_found = f"Player not found (`{input_name}`)."
-        if connected:
-            await fail_get(f"{not_found} Connect to your new Minecraft username with </connect:1149442234513637448>.")
-            return
-        await fail_get(not_found)
-        return
-
-    except api.APIRateLimitError as e:
-        print(e)
-        await fail_get(API_COOLDOWN_MSG)
-        return
-
-
-    input_name = response["nickname"]
-    matches = games.get_matches(response["nickname"], season, True)
-
-    try:
         img = graphing.main(input_name, response, type, season, matches)
-    except Exception:
-        print("Error caught!")
-        traceback.print_exc()
-        await interaction.followup.send(f"{GENERIC_ERROR_MSG}\n```{traceback.format_exc()}```")
-        update_records(interaction, "plot", input_name, False)
-        return
+        if img == -1:
+            if type == "Elo":
+                msg1 = "games played"
+            elif type == "Completion time":
+                msg1 = "completed matches"
+            if season != "Lifetime":
+                msg2 = f" from season {season}"
+            else:
+                msg2 = ""
+            raise NotEnoughData(f"`{input_name}` has not enough {msg1}{msg2}.")
 
-    if img == -1:
-        if type == "Elo":
-            msg1 = "games played"
-        elif type == "Completion time":
-            msg1 = "completed matches"
-        if season != "Lifetime":
-            msg2 = f" from season {season}"
-        else:
-            msg2 = ""
-        await interaction.followup.send(f"`{input_name}` has not enough {msg1}{msg2}.")
-        update_records(interaction, "plot", input_name, False)
-        return
-
-    file = image_to_file(img, f"graph_{input_name}.png")
-    await interaction.followup.send(file=file)
-    update_records(interaction, "plot", input_name, True)
+        file = image_to_file(img, f"graph_{input_name}.png")
+        await interaction.followup.send(file=file)
+        s.success = True
 
 
 @bot.slash_command(
@@ -436,81 +369,42 @@ async def match(
         default=None,
     ),
 ):
-    if not match_id:
-        input_name = get_name(interaction)
-        if not input_name:
-            await interaction.response.send_message(
-                "Please connect your minecraft account to your discord with </connect:1149442234513637448> or specify a match ID.",
-            )
-            update_records(interaction, "match", "Unknown", False)
-            return
+    async with CommandSession(interaction, "match") as s:
+        if not match_id:
+            input_name = get_name(interaction)
+            if not input_name:
+                raise NotConnected(
+                    f"Please connect your minecraft account to your discord with {CONNECT_CMD} or specify a match ID."
+                )
 
-        await interaction.response.defer()
-        print(f"---\nFinding {input_name}'s last match")
-        try:
+            await s.defer()
+            print(f"---\nFinding {input_name}'s last match")
             recent_matches = api.UserMatches(
                 name=input_name, count=1, type=2, excludedecay=True
             ).get()
-        except api.APIRateLimitError as e:
-            print(e)
-            await interaction.followup.send(API_COOLDOWN_MSG)
-            update_records(interaction, "match", "Unknown", False)
-            return
+            if recent_matches == []:
+                raise CommandError(
+                    f"Player has no ranked matches from this season. (`{input_name}`)"
+                )
 
-        if recent_matches == []:
-            await interaction.followup.send(
-                f"Player has no ranked matches from this season. (`{input_name}`)"
-            )
-            update_records(interaction, "match", "Unknown", False)
-            return
+            match_id = recent_matches[0]["id"]
 
-        match_id = recent_matches[0]["id"]
+        await s.defer()
+        s.subject = match_id
 
-        input_uuid = next(
-            player["uuid"]
-            for player in recent_matches[0]["players"]
-            if player["nickname"].lower() == input_name.lower()
-        )
+        print(f"---\nCharting match {match_id}")
+        try:
+            response = api.Match(id=match_id).get()
+        except api.APINotFoundError:
+            raise MatchNotFound(match_id)
 
-    if not interaction.response.is_done():
-        await interaction.response.defer()
+        if response["type"] >= 3 or response["decayed"] == True:
+            raise CommandError(f"Match must be a ranked or casual game. (`{match_id}`)")
 
-    async def fail_get(msg):
-        await interaction.followup.send(msg)
-        update_records(interaction, "match", match_id, False)
-
-    print(f"---\nCharting match {match_id}")
-    try:
-        response = api.Match(id=match_id).get()
-    except api.APINotFoundError as e:
-        print(e)
-        await fail_get(f"Match not found (`{match_id}`).")
-        return
-    except api.APIRateLimitError as e:
-        print(e)
-        await fail_get(API_COOLDOWN_MSG)
-        return
-
-    if response["type"] >= 3 or response["decayed"] == True:
-        await interaction.followup.send(
-            f"Match must be a ranked or casual game. (`{match_id}`)"
-        )
-        update_records(interaction, "match", match_id, False)
-        return
-
-
-    try:
         img = matching.main(response)
-    except Exception:
-        print("Error caught!")
-        traceback.print_exc()
-        await interaction.followup.send(f"{GENERIC_ERROR_MSG}\n```{traceback.format_exc()}```")
-        update_records(interaction, "match", match_id, False)
-        return
-
-    file = image_to_file(img, f"chart_{match_id}.png")
-    await interaction.followup.send(file=file)
-    update_records(interaction, "match", match_id, True)
+        file = image_to_file(img, f"chart_{match_id}.png")
+        await interaction.followup.send(file=file)
+        s.success = True
 
 
 @bot.slash_command(
@@ -567,179 +461,140 @@ async def analysis(
         choices=[True, False]
     ),
 ):
-    connected = False
-    if not input_name:
-        input_name = get_name(interaction)
-        if not input_name:
-            await interaction.response.send_message(
-                "Connect your minecraft account to your discord with </connect:1149442234513637448> or specify a minecraft username.",
-            )
-            update_records(interaction, "analysis", "Unknown", False)
-            return
-        connected = True
+    async with CommandSession(interaction, "analysis") as s:
+        input_name = s.resolve_name(input_name, get_name)
 
-    await interaction.response.defer()
+        await s.defer()
 
-    async def fail_get(msg):
-        await interaction.followup.send(msg)
-        update_records(interaction, "analysis", input_name, False)
+        print(f"---\nAnalysing {input_name}'s games")
+        s.subject = input_name
+        response = await s.get_player(input_name, season=player_season)
 
-    print(f"---\nAnalysing {input_name}'s games")
+        input_name = response["nickname"]
+        s.subject = input_name
 
-    try:
-        response = api.User(name=input_name, season=player_season).get()
-
-    except api.APINotFoundError as e:
-        print(e)
-        not_found = f"Player not found (`{input_name}`)."
-        if connected:
-            await fail_get(f"{not_found} Connect to your new Minecraft username with </connect:1149442234513637448>.")
-            return
-        await fail_get(not_found)
-        return
-
-    except api.APIRateLimitError as e:
-        print(e)
-        await fail_get(API_COOLDOWN_MSG)
-        return
-
-
-    input_name = response["nickname"]
-
-    if selection == "All matches":
-        target_games = 10000
-    else:
-        target_games = int(selection[5:])
-    num_comps, detailed_matches = await games.get_detailed_matches(
-        response, player_season, 3, target_games
-    )
-
-    if detailed_matches == -1:
-        print("Player does not have enough completions.")
-        await interaction.followup.send(
-            f"`{input_name}` needs a minimum of 3 completions from their last {target_games} games of season {player_season} to analyse. (Has {num_comps})",
-        )
-        update_records(interaction, "analysis", input_name, False)
-        return
-
-    if compare_season == "player_season":
-        compare_season = player_season
-    rank_filter = rank.str_to_rank(rank_filter)
-
-    try:
-        anal = analysing.main(response, num_comps, detailed_matches, player_season, compare_season, rank_filter, use_median)
-    except FileExistsError:
-        print("Not enough players in rank to compare to.")
-        await interaction.followup.send(
-            f"There are not enough players with matches played in {rank_filter} rank to compare to."
-        )
-        update_records(interaction, "analysis", input_name, False)
-        return
-    except Exception:
-        print("Error caught!")
-        traceback.print_exc()
-        await interaction.followup.send(f"{GENERIC_ERROR_MSG}\n```{traceback.format_exc()}```")
-        update_records(interaction, "analysis", input_name, False)
-        return
-
-    head, comments, images = anal
-
-    embed_general = Embed(
-        title=comments["general"]["title"],
-        description=comments["general"]["description"],
-        colour=nextcord.Colour.yellow(),
-    )
-
-    embed_types = ["splits", "bastion", "ow"]
-
-    embed_split, embed_bastion, embed_ow = [
-        Embed(
-            title=comments[type]["title"],
-            description=comments[type]["description"],
-            colour=nextcord.Colour.yellow(),
-        ) if comments[type] is not None else None
-        for type in embed_types
-    ]
-
-    embed_general.set_thumbnail(url=head)
-    embed_general.set_author(
-        name=interaction.user.name, icon_url=interaction.user.display_avatar.url
-    )
-
-    split_file = image_to_file(images["split"]["performance"]["separate"], f"split_s_p_{input_name}.png", close=False)
-    embed_split.set_image(url=f"attachment://split_s_p_{input_name}.png")
-
-    field_no = 0
-    gen_comms = comments["general"]
-    for key in gen_comms:
-        if key == "title" or key == "description" or key == ("avg" if use_median else "mdn"):
-            continue
+        if selection == "All matches":
+            target_games = 10000
         else:
-            value = "\n".join(f"➢ {v}" for v in gen_comms[key][1:])
-
-        embed_general.add_field(
-            name=gen_comms[key][0],
-            value=value,
-            inline=True,
+            target_games = int(selection[5:])
+        num_comps, detailed_matches = await games.get_detailed_matches(
+            response, player_season, 3, target_games
         )
-        field_no += 1
 
-        if field_no % 2 == 0:
-            embed_general.add_field(name="", value="", inline=False)
-
-    split_comms = comments["splits"]
-    for key in split_comms:
-        if key == "title" or key == "description":
-            continue
-        elif (key != "player_deaths" and key != "opp_deaths") or int(player_season) != 1:
-            embed_split.add_field(
-                name=split_comms[key]["name"],
-                value=split_comms[key]["value"],
-                inline=split_comms[key]["inline"],
+        if detailed_matches == -1:
+            raise NotEnoughData(
+                f"`{input_name}` needs a minimum of 3 completions from their last {target_games} games of season {player_season} to analyse. (Has {num_comps})"
             )
 
-    if int(player_season) >= 5 and int(compare_season) >= 5:
-        bastion_comms = comments["bastion"]
-        for key in bastion_comms:
+        if compare_season == "player_season":
+            compare_season = player_season
+        rank_filter = rank.str_to_rank(rank_filter)
+
+        try:
+            anal = analysing.main(response, num_comps, detailed_matches, player_season, compare_season, rank_filter, use_median)
+        except FileExistsError:
+            raise NotEnoughData(
+                f"There are not enough players with matches played in {rank_filter} rank to compare to."
+            )
+
+        head, comments, images = anal
+
+        embed_general = Embed(
+            title=comments["general"]["title"],
+            description=comments["general"]["description"],
+            colour=nextcord.Colour.yellow(),
+        )
+
+        embed_types = ["splits", "bastion", "ow"]
+
+        embed_split, embed_bastion, embed_ow = [
+            Embed(
+                title=comments[type]["title"],
+                description=comments[type]["description"],
+                colour=nextcord.Colour.yellow(),
+            ) if comments[type] is not None else None
+            for type in embed_types
+        ]
+
+        embed_general.set_thumbnail(url=head)
+        embed_general.set_author(
+            name=interaction.user.name, icon_url=interaction.user.display_avatar.url
+        )
+
+        split_file = image_to_file(images["split"]["performance"]["separate"], f"split_s_p_{input_name}.png", close=False)
+        embed_split.set_image(url=f"attachment://split_s_p_{input_name}.png")
+
+        field_no = 0
+        gen_comms = comments["general"]
+        for key in gen_comms:
+            if key == "title" or key == "description" or key == ("avg" if use_median else "mdn"):
+                continue
+            else:
+                value = "\n".join(f"➢ {v}" for v in gen_comms[key][1:])
+
+            embed_general.add_field(
+                name=gen_comms[key][0],
+                value=value,
+                inline=True,
+            )
+            field_no += 1
+
+            if field_no % 2 == 0:
+                embed_general.add_field(name="", value="", inline=False)
+
+        split_comms = comments["splits"]
+        for key in split_comms:
             if key == "title" or key == "description":
                 continue
-            embed_bastion.add_field(
-                name=bastion_comms[key]["name"],
-                value=bastion_comms[key]["value"],
-                inline=bastion_comms[key]["inline"],
+            elif (key != "player_deaths" and key != "opp_deaths") or int(player_season) != 1:
+                embed_split.add_field(
+                    name=split_comms[key]["name"],
+                    value=split_comms[key]["value"],
+                    inline=split_comms[key]["inline"],
+                )
+
+        if int(player_season) >= 5 and int(compare_season) >= 5:
+            bastion_comms = comments["bastion"]
+            for key in bastion_comms:
+                if key == "title" or key == "description":
+                    continue
+                embed_bastion.add_field(
+                    name=bastion_comms[key]["name"],
+                    value=bastion_comms[key]["value"],
+                    inline=bastion_comms[key]["inline"],
+                )
+
+        ow_comms = comments["ow"]
+        for key in ow_comms:
+            if key == "title" or key == "description":
+                continue
+            embed_ow.add_field(
+                name=ow_comms[key]["name"],
+                value=ow_comms[key]["value"],
+                inline=ow_comms[key]["inline"],
             )
 
-    ow_comms = comments["ow"]
-    for key in ow_comms:
-        if key == "title" or key == "description":
-            continue
-        embed_ow.add_field(
-            name=ow_comms[key]["name"],
-            value=ow_comms[key]["value"],
-            inline=ow_comms[key]["inline"],
+        embeds = {
+            "general": embed_general,
+            "split": embed_split,
+            "ow": embed_ow,
+            "bastion": embed_bastion,
+        }
+        for embed in (embed_split, embed_ow, embed_bastion):
+            if embed is not None:
+                embed.set_footer(
+                    text=constants.FOOTER_TEXT,
+                    icon_url=constants.FOOTER_ICON,
+                )
+
+        view = Topics(interaction, embeds, images)
+
+        await interaction.followup.send(
+            file=split_file,
+            embeds=[embed_general, embed_split],
+            view=view,
         )
-
-    embeds = {
-        "general": embed_general,
-        "split": embed_split,
-        "ow": embed_ow,
-        "bastion": embed_bastion,
-    }
-    for embed in (embed_split, embed_ow, embed_bastion):
-        if embed is not None:
-            embed.set_footer(
-                text=constants.FOOTER_TEXT,
-                icon_url=constants.FOOTER_ICON,
-            )
-
-    view = Topics(interaction, embeds, images)
-
-    await interaction.followup.send(
-        file=split_file,
-        embeds=[embed_general, embed_split],
-        view=view,
-    )
-    update_records(interaction, "analysis", input_name, True)
+        s.success = True
 
 
 @card.on_autocomplete("input_name")
@@ -771,39 +626,23 @@ async def race(
     if race_no and race_no[0] == "#":
         race_no = race_no[1:]
 
-    await interaction.response.defer()
+    async with CommandSession(interaction, "race") as s:
+        await s.defer()
+        s.subject = race_no
 
-    print(f"---\nFinding details about weekly race #{race_no}")
-    try:
-        response = api.WeeklyRace(id=race_no).get()
+        print(f"---\nFinding details about weekly race #{race_no}")
+        try:
+            response = api.WeeklyRace(id=race_no).get()
+        except api.APINotFoundError:
+            latest_race_id = api.WeeklyRace().get()["id"]
+            raise CommandError(
+                f"Weekly race not found (`#{race_no}`). "
+                f"The latest race was weekly race `#{latest_race_id}`."
+            )
 
-    except api.APINotFoundError as e:
-        print(e)
-        latest_race_id = api.WeeklyRace().get()["id"]
-        await interaction.followup.send(
-            f"Weekly race not found (`#{race_no}`)."
-            f"The latest race was weekly race `#{latest_race_id}`."
-        )
-        update_records(interaction, "race", race_no, False)
-        return
-
-    except api.APIRateLimitError as e:
-        print(e)
-        await interaction.followup.send(API_COOLDOWN_MSG)
-        update_records(interaction, "race", race_no, False)
-        return
-
-    try:
         race_embed = racing.main(response, input_name)
-    except Exception:
-        print("Error caught!")
-        traceback.print_exc()
-        await interaction.followup.send(f"{GENERIC_ERROR_MSG}\n```{traceback.format_exc()}```")
-        update_records(interaction, "race", race_no, False)
-        return
-
-    await interaction.followup.send(embed=race_embed)
-    update_records(interaction, "race", race_no, True)
+        await interaction.followup.send(embed=race_embed)
+        s.success = True
 
 
 @bot.slash_command(
@@ -841,41 +680,26 @@ async def leaderboard_elo(
 ):
     lb_type = "elo"
     input_name = get_name(interaction)
-    await interaction.response.defer()
-    country_code = leading.COUNTRY_MAPPING.get(country)
+    async with CommandSession(interaction, "leaderboard") as s:
+        s.subject = lb_type
+        await s.defer()
+        country_code = leading.COUNTRY_MAPPING.get(country)
 
-    print(f"---\nFetching Elo Leaderboard for season {season} in {country} / {country_code}")
-    try:
-        response = api.EloLeaderboard(season=season, country=country_code).get()
-    except api.APINotFoundError as e:
-        print(e)
-        await interaction.followup.send(
-            f"Error with finding leaderboard for season {season} in {country}"
-        )
-        update_records(interaction, "leaderboard", lb_type, False)
-        return
-    except api.APIRateLimitError as e:
-        print(e)
-        await interaction.followup.send(API_COOLDOWN_MSG)
-        update_records(interaction, "leaderboard", lb_type, False)
-        return
+        print(f"---\nFetching Elo Leaderboard for season {season} in {country} / {country_code}")
+        try:
+            response = api.EloLeaderboard(season=season, country=country_code).get()
+        except api.APINotFoundError:
+            raise CommandError(
+                f"Error with finding leaderboard for season {season} in {country}"
+            )
 
-    leaderboard_size = math.ceil(len(response["users"]) / 20)
-
-    try:
+        leaderboard_size = math.ceil(len(response["users"]) / 20)
         lb_embeds = leading.EloLBEmbeds(leaderboard_size, season, country)
         leaderboard_embeds = lb_embeds.extract_lb(response, input_name)
-    except Exception:
-        print("Error caught!")
-        traceback.print_exc()
-        await interaction.followup.send(f"{GENERIC_ERROR_MSG}\n```{traceback.format_exc()}```")
-        update_records(interaction, "leaderboard", lb_type, False)
-        return
 
-    view = Pages(interaction, page_embeds=leaderboard_embeds)
-
-    await interaction.followup.send(embed=leaderboard_embeds[0], view=view)
-    update_records(interaction, "leaderboard", lb_type, True)
+        view = Pages(interaction, page_embeds=leaderboard_embeds)
+        await interaction.followup.send(embed=leaderboard_embeds[0], view=view)
+        s.success = True
 
 
 @leaderboard.subcommand(
@@ -900,41 +724,26 @@ async def leaderboard_phasepoints(
 ):
     lb_type = "phase"
     input_name = get_name(interaction)
-    await interaction.response.defer()
-    country_code = leading.COUNTRY_MAPPING.get(country)
+    async with CommandSession(interaction, "leaderboard") as s:
+        s.subject = lb_type
+        await s.defer()
+        country_code = leading.COUNTRY_MAPPING.get(country)
 
-    print(f"---\nFetching Phase Points Leaderboard for season {season} in {country} / {country_code}")
-    try:
-        response = api.PhaseLeaderboard(season=season, country=country_code).get()
-    except api.APINotFoundError as e:
-        print(e)
-        await interaction.followup.send(
-            f"Error with finding leaderboard for season {season} in {country}"
-        )
-        update_records(interaction, "leaderboard", lb_type, False)
-        return
-    except api.APIRateLimitError as e:
-        print(e)
-        await interaction.followup.send(API_COOLDOWN_MSG)
-        update_records(interaction, "leaderboard", lb_type, False)
-        return
+        print(f"---\nFetching Phase Points Leaderboard for season {season} in {country} / {country_code}")
+        try:
+            response = api.PhaseLeaderboard(season=season, country=country_code).get()
+        except api.APINotFoundError:
+            raise CommandError(
+                f"Error with finding leaderboard for season {season} in {country}"
+            )
 
-    leaderboard_size = math.ceil(len(response["users"]) / 20)
-
-    try:
+        leaderboard_size = math.ceil(len(response["users"]) / 20)
         lb_embeds = leading.PhasePointsLBEmbeds(leaderboard_size, season, country)
         leaderboard_embeds = lb_embeds.extract_lb(response, input_name)
-    except Exception:
-        print("Error caught!")
-        traceback.print_exc()
-        await interaction.followup.send(f"{GENERIC_ERROR_MSG}\n```{traceback.format_exc()}```")
-        update_records(interaction, "leaderboard", lb_type, False)
-        return
 
-    view = Pages(interaction, page_embeds=leaderboard_embeds)
-
-    await interaction.followup.send(embed=leaderboard_embeds[0], view=view)
-    update_records(interaction, "leaderboard", lb_type, True)
+        view = Pages(interaction, page_embeds=leaderboard_embeds)
+        await interaction.followup.send(embed=leaderboard_embeds[0], view=view)
+        s.success = True
 
 
 @leaderboard_elo.on_autocomplete("country")
@@ -963,42 +772,25 @@ async def leaderboard_completion(
 ):
     lb_type = "completion"
     input_name = get_name(interaction)
-    await interaction.response.defer()
+    async with CommandSession(interaction, "leaderboard") as s:
+        s.subject = lb_type
+        await s.defer()
 
-    print(f"---\nFetching Completion Time Leaderboard for season {season}")
-    if season == "Lifetime":
-        season = None
-    try:
-        response = api.RecordLeaderboard(season=season).get()
-    except api.APINotFoundError as e:
-        print(e)
-        await interaction.followup.send(
-            f"Error with finding leaderboard for season {season}"
-        )
-        update_records(interaction, "leaderboard", lb_type, False)
-        return
-    except api.APIRateLimitError as e:
-        print(e)
-        await interaction.followup.send(API_COOLDOWN_MSG)
-        update_records(interaction, "leaderboard", lb_type, False)
-        return
+        print(f"---\nFetching Completion Time Leaderboard for season {season}")
+        if season == "Lifetime":
+            season = None
+        try:
+            response = api.RecordLeaderboard(season=season).get()
+        except api.APINotFoundError:
+            raise CommandError(f"Error with finding leaderboard for season {season}")
 
-    leaderboard_size = math.ceil(len(response) / 20)
-
-    try:
+        leaderboard_size = math.ceil(len(response) / 20)
         lb_embeds = leading.CompletionTimeLBEmbeds(leaderboard_size, season)
         leaderboard_embeds = lb_embeds.extract_lb(response, input_name)
-    except Exception:
-        print("Error caught!")
-        traceback.print_exc()
-        await interaction.followup.send(f"{GENERIC_ERROR_MSG}\n```{traceback.format_exc()}```")
-        update_records(interaction, "leaderboard", lb_type, False)
-        return
 
-    view = Pages(interaction, page_embeds=leaderboard_embeds)
-
-    await interaction.followup.send(embed=leaderboard_embeds[0], view=view)
-    update_records(interaction, "leaderboard", lb_type, True)
+        view = Pages(interaction, page_embeds=leaderboard_embeds)
+        await interaction.followup.send(embed=leaderboard_embeds[0], view=view)
+        s.success = True
 
 
 @leaderboard.subcommand(
@@ -1044,7 +836,6 @@ async def leaderboard_split(
     ),
 ):
     lb_type = "split"
-    await interaction.response.defer()
     print(f"---\nFetching {split} Avg Leaderboard for rank {rank_filter}")
     lb_name = f"Average {split.capitalize()} Split S{season}"
     lb_desc = (
@@ -1108,7 +899,6 @@ async def leaderboard_bastion(
     ),
 ):
     lb_type = "bastion"
-    await interaction.response.defer()
     print(f"---\nFetching {bastion} Avg Leaderboard for rank {rank_filter}")
     lb_name = f"Average {bastion.capitalize()} Bastion Split S{season}"
     lb_desc = (
@@ -1172,7 +962,6 @@ async def leaderboard_overworld(
     ),
 ):
     lb_type = "ow"
-    await interaction.response.defer()
     print(f"---\nFetching {overworld} Avg Leaderboard for rank {rank_filter}")
     ow_name = overworld.replace("_", " ")
     lb_name = f"Average {ow_name.capitalize()} Overworld S{season}"
@@ -1231,7 +1020,6 @@ async def leaderboard_average(
     ),
 ):
     lb_type = "avg"
-    await interaction.response.defer()
     print(f"---\nFetching Completion Avg Leaderboard for rank {rank_filter}")
     lb_name = f"Average Completion S{season}"
     lb_desc = (
@@ -1273,7 +1061,6 @@ async def leaderboard_peak(
     )
 ):
     lb_type = "peak"
-    await interaction.response.defer()
     print(f"---\nFetching Peak Elo Leaderboard for rank {rank_filter}")
     lb_name = f"Peak Elo S{season}"
     lb_desc = (
@@ -1312,7 +1099,6 @@ async def leaderboard_games(
     ),
 ):
     lb_type = "games"
-    await interaction.response.defer()
     print(f"---\nFetching Matches Played Leaderboard for rank {rank_filter}")
     lb_name = f"Matches Played S{season}"
     lb_desc = (
@@ -1351,7 +1137,6 @@ async def leaderboard_playtime(
     ),
 ):
     lb_type = "playtime"
-    await interaction.response.defer()
     print(f"---\nFetching Playtime Leaderboard for rank {rank_filter}")
     lb_name = f"Playtime S{season}"
     lb_desc = (
@@ -1398,7 +1183,6 @@ async def leaderboard_winrate(
     ),
 ):
     lb_type = "winrate"
-    await interaction.response.defer()
     print(f"---\nFetching Winrate Leaderboard for rank {rank_filter}")
     lb_name = f"Winrate S{season}"
     lb_desc = (
@@ -1447,7 +1231,6 @@ async def leaderboard_ffl(
     ),
 ):
     lb_type = "ffl"
-    await interaction.response.defer()
     print(f"---\nFetching Forfeit Loss Leaderboard for rank {rank_filter}")
     lb_name = f"Forfeit / Loss S{season}"
     lb_desc = (
@@ -1496,7 +1279,6 @@ async def leaderboard_chokerate(
     ),
 ):
     lb_type = "chokerate"
-    await interaction.response.defer()
     print(f"---\nFetching Choke Rate Leaderboard for rank {rank_filter}")
     lb_name = f"Choke Rate S{season}"
     lb_desc = (
@@ -1545,7 +1327,6 @@ async def leaderboard_comprate(
     ),
 ):
     lb_type = "comprate"
-    await interaction.response.defer()
     print(f"---\nFetching Completion Rate Leaderboard for rank {rank_filter}")
     lb_name = f"Completion Rate S{season}"
     lb_desc = (
@@ -1594,7 +1375,6 @@ async def leaderboard_resilience(
     ),
 ):
     lb_type = "resilience"
-    await interaction.response.defer()
     print(f"---\nFetching Resilience Leaderboard for rank {rank_filter}")
     lb_name = f"Resilience (Comeback Rate) S{season}"
     lb_desc = (
@@ -1643,7 +1423,6 @@ async def leaderboard_momentum(
     ),
 ):
     lb_type = "momentum"
-    await interaction.response.defer()
     print(f"---\nFetching Momentum Leaderboard for rank {rank_filter}")
     lb_name = f"Momentum ('Streakiness') S{season}"
     lb_desc = (
@@ -1677,38 +1456,34 @@ async def generic_lb_response(
     if use_median:
         lb_name = "Median " + lb_name
         lb_type = lb_type + "_mdn" if lb_type != "avg" else "mdn"
-    season_suffix = "" if int(season) == constants.SEASON else f"_s{season}"
-    with open(DATABASE_DIR / f"playerbase{season_suffix}.json") as f:
-        lb = json.load(f)
-        if lb_subtype:
-            lb = lb[lb_type][lb_subtype]
-        else:
-            lb = lb["stats"][lb_type]
-    lower, upper = rank.get_boundaries(rank.str_to_rank(rank_filter))
-    lb = [
-        entry for entry in lb
-        if (
-            (rank.str_to_rank(rank_filter) is None or (entry[1] and lower <= entry[1] < upper))
-            and (sample_size is None or entry[3] >= sample_size)
-        )
-    ]
 
-    leaderboard_size = min(math.ceil(len(lb) / 20), MAX_CUSTOM_LB)
+    async with CommandSession(interaction, "leaderboard") as s:
+        s.subject = lb_type
+        await s.defer()
 
-    try:
+        season_suffix = "" if int(season) == constants.SEASON else f"_s{season}"
+        with open(DATABASE_DIR / f"playerbase{season_suffix}.json") as f:
+            lb = json.load(f)
+            if lb_subtype:
+                lb = lb[lb_type][lb_subtype]
+            else:
+                lb = lb["stats"][lb_type]
+        lower, upper = rank.get_boundaries(rank.str_to_rank(rank_filter))
+        lb = [
+            entry for entry in lb
+            if (
+                (rank.str_to_rank(rank_filter) is None or (entry[1] and lower <= entry[1] < upper))
+                and (sample_size is None or entry[3] >= sample_size)
+            )
+        ]
+
+        leaderboard_size = min(math.ceil(len(lb) / 20), MAX_CUSTOM_LB)
         lb_embeds = leading.CustomLBEmbeds(leaderboard_size, lb_name, lb_desc, lb_type)
         leaderboard_embeds = lb_embeds.extract_lb(lb, input_name)
-    except Exception:
-        print("Error caught!")
-        traceback.print_exc()
-        await interaction.followup.send(f"{GENERIC_ERROR_MSG}\n```{traceback.format_exc()}```")
-        update_records(interaction, "leaderboard", lb_type, False)
-        return
 
-    view = Pages(interaction, page_embeds=leaderboard_embeds)
-
-    await interaction.followup.send(embed=leaderboard_embeds[0], view=view)
-    update_records(interaction, "leaderboard", lb_type, True)
+        view = Pages(interaction, page_embeds=leaderboard_embeds)
+        await interaction.followup.send(embed=leaderboard_embeds[0], view=view)
+        s.success = True
 
 
 @bot.slash_command(
@@ -1717,71 +1492,66 @@ async def generic_lb_response(
     **USABLE_ANYWHERE,
 )
 async def live(interaction: Interaction):
-    print(f"---\nChecking who's live")
-    await interaction.response.defer()
+    async with CommandSession(interaction, "live") as s:
+        print(f"---\nChecking who's live")
+        await s.defer()
 
-    try:
         response = api.Live().get()
-    except api.APIRateLimitError as e:
-        print(e)
-        await interaction.followup.send(API_COOLDOWN_MSG)
-        update_records(interaction, "live", type, False)
-        return
 
-    embed = Embed(
-        title="MCSR Ranked Live Players",
-        description=f"There are {response['players']} players online.",
-        colour=nextcord.Colour.brand_red()
-    )
-    for match in sorted(
-        response["liveMatches"],
-        key=lambda x: max(
-            player["eloRate"] if player["eloRate"] is not None else 0
-            for player in x["players"]
-        ),
-        reverse=True
-    ):
-        name = ""
-        value = ""
-
-        player_tags = []
-        player_links = []
-        for player in sorted(
-            match["players"],
-            key=lambda x: x["eloRate"] if x["eloRate"] is not None else 0,
+        embed = Embed(
+            title="MCSR Ranked Live Players",
+            description=f"There are {response['players']} players online.",
+            colour=nextcord.Colour.brand_red()
+        )
+        for match in sorted(
+            response["liveMatches"],
+            key=lambda x: max(
+                player["eloRate"] if player["eloRate"] is not None else 0
+                for player in x["players"]
+            ),
             reverse=True
         ):
-            player_rank = rank.get_rank(player["eloRate"])
-            rank_emote = rank.get_emote(player_rank)
-            player_tags.append(
-                f"{rank_emote} "
-                f"#{player['eloRank']} "
-                f"{player['nickname']}"
-            )
-            player_links.append(
-                f"[{player['nickname']}]"
-                f"({match['data'][player['uuid']]['liveUrl']})"
-            )
-        name = " vs ".join(player_tags)
-        value = ", ".join(player_links)
+            name = ""
+            value = ""
 
-        timestamp = int(time() - match["currentTime"] / 1000)
-        value += f"\nMatch began <t:{timestamp}:R>."
+            player_tags = []
+            player_links = []
+            for player in sorted(
+                match["players"],
+                key=lambda x: x["eloRate"] if x["eloRate"] is not None else 0,
+                reverse=True
+            ):
+                player_rank = rank.get_rank(player["eloRate"])
+                rank_emote = rank.get_emote(player_rank)
+                player_tags.append(
+                    f"{rank_emote} "
+                    f"#{player['eloRank']} "
+                    f"{player['nickname']}"
+                )
+                player_links.append(
+                    f"[{player['nickname']}]"
+                    f"({match['data'][player['uuid']]['liveUrl']})"
+                )
+            name = " vs ".join(player_tags)
+            value = ", ".join(player_links)
 
-        embed.add_field(name=name, value=value, inline=False)
+            timestamp = int(time() - match["currentTime"] / 1000)
+            value += f"\nMatch began <t:{timestamp}:R>."
 
-    embed.add_field(
-        name="Want to show up when you're live?",
-        value="Link your twitch to MCSR Ranked in-game.\nTurn the 'Public Stream: Twitch' option on in Ranked settings.",
-        inline=False,
-    )
-    embed.set_footer(
-        text=constants.FOOTER_TEXT,
-        icon_url=constants.FOOTER_ICON,
-    )
+            embed.add_field(name=name, value=value, inline=False)
 
-    await interaction.followup.send(embed=embed)
-    update_records(interaction, "live", type, True)
+        embed.add_field(
+            name="Want to show up when you're live?",
+            value="Link your twitch to MCSR Ranked in-game.\nTurn the 'Public Stream: Twitch' option on in Ranked settings.",
+            inline=False,
+        )
+        embed.set_footer(
+            text=constants.FOOTER_TEXT,
+            icon_url=constants.FOOTER_ICON,
+        )
+
+        await interaction.followup.send(embed=embed)
+        s.success = True
 
 
 @bot.slash_command(
@@ -1797,59 +1567,49 @@ async def seed(
         description="The seed ID to dive into (also can take a match ID)."
     )
 ):
-    await interaction.response.defer()
+    async with CommandSession(interaction, "seed") as s:
+        s.subject = seed_id
+        await s.defer()
 
-    with db.connect() as c:
-        if seed_id.isnumeric():
-            match_info = db.query_db(
-                c,
-                items="seed_id",
-                id=int(seed_id)
-            ).fetchone()
-            if match_info is None or match_info[0] is None:
-                await interaction.followup.send(
-                    f"This match ID doesn't have an associated seed. (`{seed_id}`)"
-                )
-                update_records(interaction, "seed", "Unknown", False)
-                return
-            seed_id = match_info[0]
+        with db.connect() as c:
+            if seed_id.isnumeric():
+                match_info = db.query_db(
+                    c,
+                    items="seed_id",
+                    id=int(seed_id)
+                ).fetchone()
+                if match_info is None or match_info[0] is None:
+                    raise CommandError(
+                        f"This match ID doesn't have an associated seed. (`{seed_id}`)"
+                    )
+                seed_id = match_info[0]
+                s.subject = seed_id
 
-        print(f"---\nObserving seed {seed_id}")
+            print(f"---\nObserving seed {seed_id}")
 
-        seed_items = "id, overworld, bastion, structure_type, structure_contents, triples, singles, small_singles, good_gaps, past_score, past_count, current_score, current_count, word_id"
-        seed_info = (
-            db.query_db(
-                c,
-                table="seeds",
-                items=seed_items,
-                id=seed_id
-            ).fetchone()
-            or db.query_db(
-                c,
-                table="seeds",
-                items=seed_items,
-                word_id=seed_id
-            ).fetchone()
-        )
-        if seed_info is None:
-            await interaction.followup.send(
-                f"This seed does not exist. (`{seed_id}`)"
+            seed_items = "id, overworld, bastion, structure_type, structure_contents, triples, singles, small_singles, good_gaps, past_score, past_count, current_score, current_count, word_id"
+            seed_info = (
+                db.query_db(
+                    c,
+                    table="seeds",
+                    items=seed_items,
+                    id=seed_id
+                ).fetchone()
+                or db.query_db(
+                    c,
+                    table="seeds",
+                    items=seed_items,
+                    word_id=seed_id
+                ).fetchone()
             )
-            update_records(interaction, "seed", "Unknown", False)
-            return
+            if seed_info is None:
+                raise CommandError(f"This seed does not exist. (`{seed_id}`)")
 
-        try:
             seed_embed, matches_embeds = seeding.main(seed_info, c)
-        except Exception:
-            print("Error caught!")
-            traceback.print_exc()
-            await interaction.followup.send(f"{GENERIC_ERROR_MSG}\n```{traceback.format_exc()}```")
-            update_records(interaction, "seed", seed_id, False)
-            return
 
-    view = Pages(interaction, perma_embeds=[seed_embed], page_embeds=matches_embeds)
-    await interaction.followup.send(embeds=[seed_embed, matches_embeds[0]], view=view)
-    update_records(interaction, "seed", seed_id, True)
+        view = Pages(interaction, perma_embeds=[seed_embed], page_embeds=matches_embeds)
+        await interaction.followup.send(embeds=[seed_embed, matches_embeds[0]], view=view)
+        s.success = True
 
 
 def update_match_cache(matches, player):
@@ -1941,52 +1701,43 @@ async def customise(
         ],
     ),
 ):
+    async with CommandSession(interaction, "background") as s:
+        s.subject = background
+        input_name = get_name(interaction)
+        if not input_name:
+            raise NotConnected(
+                f"Please connect your minecraft account to your discord with {CONNECT_CMD} to customise your card."
+            )
 
-    input_name = get_name(interaction)
-    if not input_name:
+        uid = str(interaction.user.id)
+        bg_mapping = {
+            "Classic": "grass.jpg",
+            "Overworld": "beach.jpg",
+            "Bastion": "bastion.jpg",
+            "Fortress": "fort.jpg",
+            "Portal": "portal.jpg",
+            "Stronghold": "stronghold.jpg",
+            "The End": "end.jpg",
+        }
+
+        file = path.join("src", "database", "users.json")
+        with open(file, "r") as f:
+            users = json.load(f)
+
+        for user in users["users"]:
+            if uid == user["discord"]:
+                user["background"] = bg_mapping[background]
+                break
+        else:
+            raise CommandError("An error has occurred. <@298936021557706754> fix it pls")
+
+        with open(file, "w") as f:
+            f.write(json.dumps(users, indent=4))
+
         await interaction.response.send_message(
-            "Please connect your minecraft account to your discord with </connect:1149442234513637448> to customise your card.",
+            f"Updated your card background to {background}!"
         )
-        update_records(interaction, "background", background, False)
-        return
-
-    uid = str(interaction.user.id)
-    bg_mapping = {
-        "Classic": "grass.jpg",
-        "Overworld": "beach.jpg",
-        "Bastion": "bastion.jpg",
-        "Fortress": "fort.jpg",
-        "Portal": "portal.jpg",
-        "Stronghold": "stronghold.jpg",
-        "The End": "end.jpg",
-    }
-
-    file = path.join("src", "database", "users.json")
-    with open(file, "r") as f:
-        users = json.load(f)
-
-    for user in users["users"]:
-        if uid == user["discord"]:
-            user["background"] = bg_mapping[background]
-            user_exists = True
-            break
-
-    if not user_exists:
-        await interaction.response.send_message(
-            "An error has occurred. <@298936021557706754> fix it pls"
-        )
-        update_records(interaction, "background", background, False)
-        return
-
-    with open(file, "w") as f:
-        users_json = json.dumps(users, indent=4)
-        f.write(users_json)
-
-    await interaction.response.send_message(
-        f"Updated your card background to {background}!"
-    )
-    update_records(interaction, "background", background, True)
-    return
+        s.success = True
 
 
 @bot.slash_command(
@@ -1995,47 +1746,43 @@ async def customise(
     **USABLE_ANYWHERE,
 )
 async def connect(interaction: Interaction, input_name: str):
+    async with CommandSession(interaction, "connect") as s:
+        s.subject = input_name
+        uid = str(interaction.user.id)
+        user_exists = False
+        user_id = 0
 
-    uid = str(interaction.user.id)
-    user_exists = False
-    user_id = 0
+        file = path.join("src", "database", "users.json")
+        with open(file, "r") as f:
+            users = json.load(f)
 
-    file = path.join("src", "database", "users.json")
-    with open(file, "r") as f:
-        users = json.load(f)
+        for user in users["users"]:
+            if uid == user["discord"]:
+                user_exists = True
+                user_id = users["users"].index(user)
+            elif input_name.lower() == user["minecraft"].lower():
+                other = await bot.fetch_user(int(user["discord"]))
+                raise CommandError(f"`{input_name}` is already connected to {other}.")
 
-    for user in users["users"]:
-        if uid == user["discord"]:
-            user_exists = True
-            user_id = users["users"].index(user)
-        elif input_name.lower() == user["minecraft"].lower():
-            other = await bot.fetch_user(int(user["discord"]))
-            await interaction.response.send_message(
-                f"`{input_name}` is already connected to {other}."
-            )
-            update_records(interaction, "connect", input_name, False)
-            return
+        if not user_exists:
+            new_user = {
+                "minecraft": input_name,
+                "discord": uid,
+                "background": "grass.jpg",
+                "cooldown": 0,
+                "last_link": "",
+            }
+            users["users"].append(new_user)
+        else:
+            users["users"][user_id]["minecraft"] = input_name
 
-    if not user_exists:
-        new_user = {
-            "minecraft": input_name,
-            "discord": uid,
-            "background": "grass.jpg",
-            "cooldown": 0,
-            "last_link": "",
-        }
-        users["users"].append(new_user)
-    else:
-        users["users"][user_id]["minecraft"] = input_name
+        with open(file, "w") as f:
+            f.write(json.dumps(users, indent=4))
 
-    with open(file, "w") as f:
-        users_json = json.dumps(users, indent=4)
-        f.write(users_json)
-
-    await interaction.response.send_message(
-        f"`{input_name}` has been connected to your discord!"
-    )
-    update_records(interaction, "connect", input_name, not user_exists)
+        await interaction.response.send_message(
+            f"`{input_name}` has been connected to your discord!"
+        )
+        s.success = not user_exists
 
 
 @bot.slash_command(
@@ -2044,30 +1791,28 @@ async def connect(interaction: Interaction, input_name: str):
     **USABLE_ANYWHERE,
 )
 async def disconnect(interaction: Interaction):
+    async with CommandSession(interaction, "disconnect") as s:
+        uid = str(interaction.user.id)
 
-    uid = str(interaction.user.id)
+        file = path.join("src", "database", "users.json")
+        with open(file, "r") as f:
+            users = json.load(f)
 
-    file = path.join("src", "database", "users.json")
-    with open(file, "r") as f:
-        users = json.load(f)
+        for user in users["users"]:
+            if uid == user["discord"]:
+                users["users"].remove(user)
+                with open(file, "w") as f:
+                    f.write(json.dumps(users, indent=4))
+                s.subject = user["minecraft"]
+                await interaction.response.send_message(
+                    f"`{user['minecraft']}` has been disconnected from your discord."
+                )
+                s.success = True
+                return
 
-    for user in users["users"]:
-        if uid == user["discord"]:
-            users["users"].remove(user)
-
-            with open(file, "w") as f:
-                users_json = json.dumps(users, indent=4)
-                f.write(users_json)
-            await interaction.response.send_message(
-                f"`{user['minecraft']}` has been disconnected from your discord."
-            )
-            update_records(interaction, "disconnect", user["minecraft"], True)
-            return
-
-    await interaction.response.send_message(
-        f"You are not connected. Please connect your minecraft account with </connect:1149442234513637448> to your discord."
-    )
-    update_records(interaction, "disconnect", "Unknown", False)
+        raise NotConnected(
+            f"You are not connected. Please connect your minecraft account with {CONNECT_CMD} to your discord."
+        )
 
 
 @bot.slash_command(
@@ -2078,89 +1823,89 @@ async def disconnect(interaction: Interaction):
 async def help(
     interaction: Interaction,
 ):
+    async with CommandSession(interaction, "help") as s:
+        embed = Embed(
+            title="Ranked Stats - Help and Commands",
+            description="This is the MCSR Ranked Stats bot, made by @Nadoms. Any questions, just dm me :)\nThese are the current available commands:",
+            colour=nextcord.Colour.yellow(),
+        )
 
-    embed = Embed(
-        title="Ranked Stats - Help and Commands",
-        description="This is the MCSR Ranked Stats bot, made by @Nadoms. Any questions, just dm me :)\nThese are the current available commands:",
-        colour=nextcord.Colour.yellow(),
-    )
+        embed.set_thumbnail(
+            url=r"https://mcsrranked.com/_next/image?url=%2Ftest1.png&w=640&q=75"
+        )
+        embed.add_field(
+            name="/card",
+            value="`Options: Minecraft username`\n`Defaults: Connected user`\nGenerates the ***statistics card*** for the player that you input.",
+            inline=False,
+        )
+        embed.add_field(
+            name="/plot",
+            value="`Options: Minecraft username, type of data, season`\n`Defaults: Connected user, elo, current season`\n***Plots a graph*** for the type of data (Elo / Completion time) across the timeframe and for the player you specify.",
+            inline=False,
+        )
+        embed.add_field(
+            name="/match",
+            value="`Options: Match ID`\n`Defaults: Last ranked match played`\n***Draws a chart*** visualising two player's splits in a game and how they performed on it.",
+            inline=False,
+        )
+        embed.add_field(
+            name="/analysis",
+            value=(
+                "`Options: Minecraft username, season data for player, season data for comparisons, number of games, rank filter`"
+                "\n`Defaults: Connected user, current season, player season selection, up to last 300 games, any rank`"
+                "\n***Analyses your games*** to give feedback about splits, bastions and overworlds. Use the buttons to flip between them."
+                "\nClick [here](https://docs.google.com/document/d/e/2PACX-1vQvNO1Mmf7T2zfaij_rxDsOMUwaVavJcZG68Bfp8-9CkeGyJHoPrvBFxU69apix4E7gVsaV51BiCVwC/pub) for a more in-depth explanation."
+            ),
+            inline=False,
+        )
+        embed.add_field(
+            name="/race",
+            value="`Options: Weekly race number`\n`Defaults: Current race`\n***Returns the leaderboard*** for the weekly race specified.",
+            inline=False,
+        )
+        embed.add_field(
+            name="/leaderboard",
+            value=(
+                "`Subcommands: elo, phase, completion, average, peak, matches, playtime, winrate, "
+                "split, bastion, overworld, forfeit_loss, chokerate, comprate, resilience, momentum`\n"
+                "`Options: Season, country (elo / phase), rank filter and sample size (if applicable)`\n"
+                "`Defaults: Current season, any country, any rank`\n"
+                "***Returns the leaderboard*** for the chosen metric, e.g. Elo, fastest completions, or average split / bastion / overworld times."
+            ),
+            inline=False,
+        )
+        embed.add_field(
+            name="/live",
+            value="***Lists current live players*** in MCSR Ranked games.",
+            inline=False,
+        )
+        embed.add_field(
+            name="/seed (new!)",
+            value=(
+                "`Options: Seed ID or match ID`"
+                "\n***Shows stats about a seed***: its overworld, bastion and structure, and how players have performed on it."
+                "\nClick [here](https://docs.google.com/document/d/e/2PACX-1vQvNO1Mmf7T2zfaij_rxDsOMUwaVavJcZG68Bfp8-9CkeGyJHoPrvBFxU69apix4E7gVsaV51BiCVwC/pub) and scroll down for a more in-depth explanation."
+            ),
+            inline=False,
+        )
+        embed.add_field(
+            name="/customise",
+            value="`Options: Card background`\n`Defaults: Classic`\n***Customises your card*** how you specify, currently with the background.",
+            inline=False,
+        )
+        embed.add_field(
+            name="/connect",
+            value="`Options: Minecraft username`\n***Connects your discord account*** to a Minecraft username so that you don't have to write it when doing the other commands.",
+            inline=False,
+        )
+        embed.add_field(
+            name="/disconnect",
+            value="***Removes the connected Minecraft account*** from your discord, useful if you changed name or switched account.",
+            inline=False,
+        )
 
-    embed.set_thumbnail(
-        url=r"https://mcsrranked.com/_next/image?url=%2Ftest1.png&w=640&q=75"
-    )
-    embed.add_field(
-        name="/card",
-        value="`Options: Minecraft username`\n`Defaults: Connected user`\nGenerates the ***statistics card*** for the player that you input.",
-        inline=False,
-    )
-    embed.add_field(
-        name="/plot",
-        value="`Options: Minecraft username, type of data, season`\n`Defaults: Connected user, elo, current season`\n***Plots a graph*** for the type of data (Elo / Completion time) across the timeframe and for the player you specify.",
-        inline=False,
-    )
-    embed.add_field(
-        name="/match",
-        value="`Options: Match ID`\n`Defaults: Last ranked match played`\n***Draws a chart*** visualising two player's splits in a game and how they performed on it.",
-        inline=False,
-    )
-    embed.add_field(
-        name="/analysis",
-        value=(
-            "`Options: Minecraft username, season data for player, season data for comparisons, number of games, rank filter`"
-            "\n`Defaults: Connected user, current season, player season selection, up to last 300 games, any rank`"
-            "\n***Analyses your games*** to give feedback about splits, bastions and overworlds. Use the buttons to flip between them."
-            "\nClick [here](https://docs.google.com/document/d/e/2PACX-1vQvNO1Mmf7T2zfaij_rxDsOMUwaVavJcZG68Bfp8-9CkeGyJHoPrvBFxU69apix4E7gVsaV51BiCVwC/pub) for a more in-depth explanation."
-        ),
-        inline=False,
-    )
-    embed.add_field(
-        name="/race",
-        value="`Options: Weekly race number`\n`Defaults: Current race`\n***Returns the leaderboard*** for the weekly race specified.",
-        inline=False,
-    )
-    embed.add_field(
-        name="/leaderboard",
-        value=(
-            "`Subcommands: elo, phase, completion, average, peak, matches, playtime, winrate, "
-            "split, bastion, overworld, forfeit_loss, chokerate, comprate, resilience, momentum`\n"
-            "`Options: Season, country (elo / phase), rank filter and sample size (if applicable)`\n"
-            "`Defaults: Current season, any country, any rank`\n"
-            "***Returns the leaderboard*** for the chosen metric, e.g. Elo, fastest completions, or average split / bastion / overworld times."
-        ),
-        inline=False,
-    )
-    embed.add_field(
-        name="/live",
-        value="***Lists current live players*** in MCSR Ranked games.",
-        inline=False,
-    )
-    embed.add_field(
-        name="/seed (new!)",
-        value=(
-            "`Options: Seed ID or match ID`"
-            "\n***Shows stats about a seed***: its overworld, bastion and structure, and how players have performed on it."
-            "\nClick [here](https://docs.google.com/document/d/e/2PACX-1vQvNO1Mmf7T2zfaij_rxDsOMUwaVavJcZG68Bfp8-9CkeGyJHoPrvBFxU69apix4E7gVsaV51BiCVwC/pub) and scroll down for a more in-depth explanation."
-        ),
-        inline=False,
-    )
-    embed.add_field(
-        name="/customise",
-        value="`Options: Card background`\n`Defaults: Classic`\n***Customises your card*** how you specify, currently with the background.",
-        inline=False,
-    )
-    embed.add_field(
-        name="/connect",
-        value="`Options: Minecraft username`\n***Connects your discord account*** to a Minecraft username so that you don't have to write it when doing the other commands.",
-        inline=False,
-    )
-    embed.add_field(
-        name="/disconnect",
-        value="***Removes the connected Minecraft account*** from your discord, useful if you changed name or switched account.",
-        inline=False,
-    )
-
-    await interaction.send(embed=embed)
-    update_records(interaction, "help", "None", True)
+        await interaction.send(embed=embed)
+        s.success = True
 
 
 def get_user_info(response, input_name):
@@ -2194,85 +1939,6 @@ def get_name(interaction_ctx):
             return user["minecraft"]
 
     return ""
-
-
-def update_records(interaction, command, subject, completed):
-    if TESTING_MODE:
-        return
-    calls_file = path.join("src", "database", "calls_24.csv")
-    stats_file = path.join("src", "database", "stats.json")
-    caller_id = interaction.user.id
-    caller_name = interaction.user.name
-    if isinstance(interaction.channel, nextcord.PartialMessageable) or not interaction.guild:
-        channel_name = None
-        guild_name = None
-    else:
-        channel_name = interaction.channel.name
-        guild_name = interaction.guild.name
-
-    with open(calls_file, "a") as f:
-        row = f"\n{command},{subject},{caller_id},{caller_name},{channel_name},{guild_name},{int(time())},,{completed}"
-        f.write(row)
-
-    with open(stats_file, "r") as f:
-        stats = json.load(f)
-
-    stats["stats"]["totalCommands"] += 1
-
-    if command == "card":
-        stats["stats"]["totalGenerated"] += 1
-        stats["stats"]["cards"]["success"] += completed
-        stats["stats"]["cards"]["fail"] += 1 - completed
-
-    elif command == "plot":
-        stats["stats"]["totalGenerated"] += 1
-        stats["stats"]["plots"]["success"] += completed
-        stats["stats"]["plots"]["fail"] += 1 - completed
-
-    elif command == "match":
-        stats["stats"]["totalGenerated"] += 1
-        stats["stats"]["matches"]["success"] += completed
-        stats["stats"]["matches"]["fail"] += 1 - completed
-
-    elif command == "analysis":
-        stats["stats"]["totalGenerated"] += 1
-        stats["stats"]["analyses"]["success"] += completed
-        stats["stats"]["analyses"]["fail"] += 1 - completed
-
-    elif command == "race":
-        stats["stats"]["totalGenerated"] += 1
-        stats["stats"]["races"]["success"] += completed
-        stats["stats"]["races"]["fail"] += 1 - completed
-
-    elif command == "leaderboard":
-        stats["stats"]["totalGenerated"] += 1
-        stats["stats"]["leaderboards"]["success"] += completed
-        stats["stats"]["leaderboards"]["fail"] += 1 - completed
-
-    elif command == "live":
-        stats["stats"]["totalGenerated"] += 1
-        stats["stats"]["lives"]["success"] += completed
-        stats["stats"]["lives"]["fail"] += 1 - completed
-
-    elif command == "connect":
-        stats["stats"]["connectedUsers"] += 1
-        stats["stats"]["connects"]["success"] += completed
-        stats["stats"]["connects"]["fail"] += 1 - completed
-
-    elif command == "disconnect":
-        stats["stats"]["connectedUsers"] -= 1
-        stats["stats"]["disconnects"]["success"] += completed
-        stats["stats"]["disconnects"]["fail"] += 1 - completed
-
-    elif command == "help":
-        stats["stats"]["helps"] += 1
-
-    elif command == "background":
-        stats["stats"]["backgrounds"] += 1
-
-    with open(stats_file, "w") as f:
-        stats_json = json.dumps(stats, indent=4)
-        f.write(stats_json)
 
 
 def image_to_file(image, filename, close=True):
