@@ -39,6 +39,53 @@ ALL_COUNTRIES = [country for country in leading.COUNTRY_MAPPING]
 ROOT_DIR = Path(__file__).parent
 DATABASE_DIR = ROOT_DIR / "database"
 MAX_CUSTOM_LB = 50
+
+
+def sample_size_option(default: int, min_value: int):
+    return SlashOption(
+        "sample_size",
+        required=False,
+        description="The minimum sample size to require of players.",
+        min_value=min_value,
+        max_value=100,
+        default=default,
+    )
+
+
+season_option = SlashOption(
+    "season",
+    required=False,
+    description="The season to display the leaderboard for.",
+    default=str(constants.SEASON),
+    choices=ALL_SEASONS,
+)
+season_lifetime_option = SlashOption(
+    "season",
+    required=False,
+    description="The season to display the leaderboard for.",
+    default=str(constants.SEASON),
+    choices=ALL_SEASONS + ["Lifetime"],
+)
+rank_filter_option = SlashOption(
+    "rank_filter",
+    required=False,
+    description="What calibre of player to filter for.",
+    default="All",
+    choices=["All"] + rank.RANKS[:-1],
+)
+use_median_option = SlashOption(
+    "use_median",
+    required=False,
+    description="Whether to use the median instead of mean. Less punishing for inconsistency.",
+    default=False,
+    choices=[True, False],
+)
+country_option = SlashOption(
+    "country",
+    required=False,
+    description="The country to filter the leaderboard by.",
+    default="",
+)
 USABLE_ANYWHERE = dict(
     integration_types=[IntegrationType.guild_install, IntegrationType.user_install],
     contexts=[
@@ -664,19 +711,8 @@ async def leaderboard(interaction: Interaction):
 )
 async def leaderboard_elo(
     interaction: Interaction,
-    season: str = SlashOption(
-        "season",
-        required=False,
-        description="The season to display the leaderboard for.",
-        default=str(constants.SEASON),
-        choices=ALL_SEASONS,
-    ),
-    country: str = SlashOption(
-        "country",
-        required=False,
-        description="The country to filter the leaderboard by.",
-        default="",
-    ),
+    season: str = season_option,
+    country: str = country_option,
 ):
     lb_type = "elo"
     input_name = get_name(interaction)
@@ -708,19 +744,8 @@ async def leaderboard_elo(
 )
 async def leaderboard_phasepoints(
     interaction: Interaction,
-    season: str = SlashOption(
-        "season",
-        required=False,
-        description="The season to display the leaderboard for.",
-        default=str(constants.SEASON),
-        choices=ALL_SEASONS,
-    ),
-    country: str = SlashOption(
-        "country",
-        required=False,
-        description="The country to filter the leaderboard by.",
-        default="",
-    ),
+    season: str = season_option,
+    country: str = country_option,
 ):
     lb_type = "phase"
     input_name = get_name(interaction)
@@ -762,13 +787,7 @@ async def leaderboard_country_autocomplete(interaction: Interaction, current: st
 )
 async def leaderboard_completion(
     interaction: Interaction,
-    season: str = SlashOption(
-        "season",
-        required=False,
-        description="The season to display the leaderboard for.",
-        default=str(constants.SEASON),
-        choices=ALL_SEASONS + ["Lifetime"],
-    ),
+    season: str = season_lifetime_option,
 ):
     lb_type = "completion"
     input_name = get_name(interaction)
@@ -805,35 +824,10 @@ async def leaderboard_split(
         description="The split to display the leaderboard for.",
         choices=constants.SPLITS + ["fortblind"],
     ),
-    season: str = SlashOption(
-        "season",
-        required=False,
-        description="The season to display the leaderboard for.",
-        default=str(constants.SEASON),
-        choices=ALL_SEASONS,
-    ),
-    rank_filter: str = SlashOption(
-        "rank_filter",
-        required=False,
-        description="What calibre of player to filter for.",
-        default="All",
-        choices=["All"] + rank.RANKS[:-1]
-    ),
-    sample_size: int = SlashOption(
-        "sample_size",
-        required=False,
-        description="The minimum sample size to require of players.",
-        min_value=3,
-        max_value=100,
-        default=10,
-    ),
-    use_median: bool = SlashOption(
-        "use_median",
-        required=False,
-        description="Whether to use the median instead of mean. Less punishing for inconsistency.",
-        default=False,
-        choices=[True, False]
-    ),
+    season: str = season_option,
+    rank_filter: str = rank_filter_option,
+    sample_size: int = sample_size_option(default=10, min_value=3),
+    use_median: bool = use_median_option,
 ):
     lb_type = "split"
     print(f"---\nFetching {split} Avg Leaderboard for rank {rank_filter}")
@@ -875,28 +869,9 @@ async def leaderboard_bastion(
         default=str(constants.SEASON),
         choices=ALL_SEASONS[4:],
     ),
-    rank_filter: str = SlashOption(
-        "rank_filter",
-        required=False,
-        description="What calibre of player to filter for.",
-        default="All",
-        choices=["All"] + rank.RANKS[:-1]
-    ),
-    sample_size: int = SlashOption(
-        "sample_size",
-        required=False,
-        description="The minimum sample size to require of players.",
-        min_value=3,
-        max_value=100,
-        default=10,
-    ),
-    use_median: bool = SlashOption(
-        "use_median",
-        required=False,
-        description="Whether to use the median instead of mean. Less punishing for inconsistency.",
-        default=False,
-        choices=[True, False]
-    ),
+    rank_filter: str = rank_filter_option,
+    sample_size: int = sample_size_option(default=10, min_value=3),
+    use_median: bool = use_median_option,
 ):
     lb_type = "bastion"
     print(f"---\nFetching {bastion} Avg Leaderboard for rank {rank_filter}")
@@ -931,35 +906,10 @@ async def leaderboard_overworld(
         description="The seed type to display the leaderboard for.",
         choices=[b.lower() for b in constants.OVERWORLDS],
     ),
-    season: str = SlashOption(
-        "season",
-        required=False,
-        description="The season to display the leaderboard for.",
-        default=str(constants.SEASON),
-        choices=ALL_SEASONS,
-    ),
-    rank_filter: str = SlashOption(
-        "rank_filter",
-        required=False,
-        description="What calibre of player to filter for.",
-        default="All",
-        choices=["All"] + rank.RANKS[:-1]
-    ),
-    sample_size: int = SlashOption(
-        "sample_size",
-        required=False,
-        description="The minimum sample size to require of players.",
-        min_value=3,
-        max_value=100,
-        default=10,
-    ),
-    use_median: bool = SlashOption(
-        "use_median",
-        required=False,
-        description="Whether to use the median instead of mean. Less punishing for inconsistency.",
-        default=False,
-        choices=[True, False]
-    ),
+    season: str = season_option,
+    rank_filter: str = rank_filter_option,
+    sample_size: int = sample_size_option(default=10, min_value=3),
+    use_median: bool = use_median_option,
 ):
     lb_type = "ow"
     print(f"---\nFetching {overworld} Avg Leaderboard for rank {rank_filter}")
@@ -989,35 +939,10 @@ async def leaderboard_overworld(
 )
 async def leaderboard_average(
     interaction: Interaction,
-    season: str = SlashOption(
-        "season",
-        required=False,
-        description="The season to display the leaderboard for.",
-        default=str(constants.SEASON),
-        choices=ALL_SEASONS,
-    ),
-    rank_filter: str = SlashOption(
-        "rank_filter",
-        required=False,
-        description="What calibre of player to filter for.",
-        default="All",
-        choices=["All"] + rank.RANKS[:-1]
-    ),
-    sample_size: int = SlashOption(
-        "sample_size",
-        required=False,
-        description="The minimum sample size to require of players.",
-        min_value=3,
-        max_value=100,
-        default=5,
-    ),
-    use_median: bool = SlashOption(
-        "use_median",
-        required=False,
-        description="Whether to use the median instead of mean. Less punishing for inconsistency.",
-        default=False,
-        choices=[True, False]
-    ),
+    season: str = season_option,
+    rank_filter: str = rank_filter_option,
+    sample_size: int = sample_size_option(default=5, min_value=3),
+    use_median: bool = use_median_option,
 ):
     lb_type = "avg"
     print(f"---\nFetching Completion Avg Leaderboard for rank {rank_filter}")
@@ -1045,20 +970,8 @@ async def leaderboard_average(
 )
 async def leaderboard_peak(
     interaction: Interaction,
-    season: str = SlashOption(
-        "season",
-        required=False,
-        description="The season to display the leaderboard for.",
-        default=str(constants.SEASON),
-        choices=ALL_SEASONS,
-    ),
-    rank_filter: str = SlashOption(
-        "rank_filter",
-        required=False,
-        description="What calibre of player to filter for.",
-        default="All",
-        choices=["All"] + rank.RANKS[:-1]
-    )
+    season: str = season_option,
+    rank_filter: str = rank_filter_option,
 ):
     lb_type = "peak"
     print(f"---\nFetching Peak Elo Leaderboard for rank {rank_filter}")
@@ -1083,20 +996,8 @@ async def leaderboard_peak(
 )
 async def leaderboard_games(
     interaction: Interaction,
-    season: str = SlashOption(
-        "season",
-        required=False,
-        description="The season to display the leaderboard for.",
-        default=str(constants.SEASON),
-        choices=ALL_SEASONS,
-    ),
-    rank_filter: str = SlashOption(
-        "rank_filter",
-        required=False,
-        description="What calibre of player to filter for.",
-        default="All",
-        choices=["All"] + rank.RANKS[:-1]
-    ),
+    season: str = season_option,
+    rank_filter: str = rank_filter_option,
 ):
     lb_type = "games"
     print(f"---\nFetching Matches Played Leaderboard for rank {rank_filter}")
@@ -1121,20 +1022,8 @@ async def leaderboard_games(
 )
 async def leaderboard_playtime(
     interaction: Interaction,
-    season: str = SlashOption(
-        "season",
-        required=False,
-        description="The season to display the leaderboard for.",
-        default=str(constants.SEASON),
-        choices=ALL_SEASONS,
-    ),
-    rank_filter: str = SlashOption(
-        "rank_filter",
-        required=False,
-        description="What calibre of player to filter for.",
-        default="All",
-        choices=["All"] + rank.RANKS[:-1]
-    ),
+    season: str = season_option,
+    rank_filter: str = rank_filter_option,
 ):
     lb_type = "playtime"
     print(f"---\nFetching Playtime Leaderboard for rank {rank_filter}")
@@ -1159,28 +1048,9 @@ async def leaderboard_playtime(
 )
 async def leaderboard_winrate(
     interaction: Interaction,
-    season: str = SlashOption(
-        "season",
-        required=False,
-        description="The season to display the leaderboard for.",
-        default=str(constants.SEASON),
-        choices=ALL_SEASONS,
-    ),
-    rank_filter: str = SlashOption(
-        "rank_filter",
-        required=False,
-        description="What calibre of player to filter for.",
-        default="All",
-        choices=["All"] + rank.RANKS[:-1]
-    ),
-    sample_size: int = SlashOption(
-        "sample_size",
-        required=False,
-        description="The minimum sample size to require of players.",
-        min_value=1,
-        max_value=100,
-        default=5,
-    ),
+    season: str = season_option,
+    rank_filter: str = rank_filter_option,
+    sample_size: int = sample_size_option(default=5, min_value=1),
 ):
     lb_type = "winrate"
     print(f"---\nFetching Winrate Leaderboard for rank {rank_filter}")
@@ -1207,28 +1077,9 @@ async def leaderboard_winrate(
 )
 async def leaderboard_ffl(
     interaction: Interaction,
-    season: str = SlashOption(
-        "season",
-        required=False,
-        description="The season to display the leaderboard for.",
-        default=str(constants.SEASON),
-        choices=ALL_SEASONS,
-    ),
-    rank_filter: str = SlashOption(
-        "rank_filter",
-        required=False,
-        description="What calibre of player to filter for.",
-        default="All",
-        choices=["All"] + rank.RANKS[:-1]
-    ),
-    sample_size: int = SlashOption(
-        "sample_size",
-        required=False,
-        description="The minimum sample size to require of players.",
-        min_value=1,
-        max_value=100,
-        default=5,
-    ),
+    season: str = season_option,
+    rank_filter: str = rank_filter_option,
+    sample_size: int = sample_size_option(default=5, min_value=1),
 ):
     lb_type = "ffl"
     print(f"---\nFetching Forfeit Loss Leaderboard for rank {rank_filter}")
@@ -1255,28 +1106,9 @@ async def leaderboard_ffl(
 )
 async def leaderboard_chokerate(
     interaction: Interaction,
-    season: str = SlashOption(
-        "season",
-        required=False,
-        description="The season to display the leaderboard for.",
-        default=str(constants.SEASON),
-        choices=ALL_SEASONS,
-    ),
-    rank_filter: str = SlashOption(
-        "rank_filter",
-        required=False,
-        description="What calibre of player to filter for.",
-        default="All",
-        choices=["All"] + rank.RANKS[:-1]
-    ),
-    sample_size: int = SlashOption(
-        "sample_size",
-        required=False,
-        description="The minimum sample size to require of players.",
-        min_value=1,
-        max_value=100,
-        default=5,
-    ),
+    season: str = season_option,
+    rank_filter: str = rank_filter_option,
+    sample_size: int = sample_size_option(default=5, min_value=1),
 ):
     lb_type = "chokerate"
     print(f"---\nFetching Choke Rate Leaderboard for rank {rank_filter}")
@@ -1303,28 +1135,9 @@ async def leaderboard_chokerate(
 )
 async def leaderboard_comprate(
     interaction: Interaction,
-    season: str = SlashOption(
-        "season",
-        required=False,
-        description="The season to display the leaderboard for.",
-        default=str(constants.SEASON),
-        choices=ALL_SEASONS,
-    ),
-    rank_filter: str = SlashOption(
-        "rank_filter",
-        required=False,
-        description="What calibre of player to filter for.",
-        default="All",
-        choices=["All"] + rank.RANKS[:-1]
-    ),
-    sample_size: int = SlashOption(
-        "sample_size",
-        required=False,
-        description="The minimum sample size to require of players.",
-        min_value=1,
-        max_value=100,
-        default=5,
-    ),
+    season: str = season_option,
+    rank_filter: str = rank_filter_option,
+    sample_size: int = sample_size_option(default=5, min_value=1),
 ):
     lb_type = "comprate"
     print(f"---\nFetching Completion Rate Leaderboard for rank {rank_filter}")
@@ -1351,28 +1164,9 @@ async def leaderboard_comprate(
 )
 async def leaderboard_resilience(
     interaction: Interaction,
-    season: str = SlashOption(
-        "season",
-        required=False,
-        description="The season to display the leaderboard for.",
-        default=str(constants.SEASON),
-        choices=ALL_SEASONS,
-    ),
-    rank_filter: str = SlashOption(
-        "rank_filter",
-        required=False,
-        description="What calibre of player to filter for.",
-        default="All",
-        choices=["All"] + rank.RANKS[:-1]
-    ),
-    sample_size: int = SlashOption(
-        "sample_size",
-        required=False,
-        description="The minimum sample size to require of players.",
-        min_value=1,
-        max_value=100,
-        default=5,
-    ),
+    season: str = season_option,
+    rank_filter: str = rank_filter_option,
+    sample_size: int = sample_size_option(default=5, min_value=1),
 ):
     lb_type = "resilience"
     print(f"---\nFetching Resilience Leaderboard for rank {rank_filter}")
@@ -1399,28 +1193,9 @@ async def leaderboard_resilience(
 )
 async def leaderboard_momentum(
     interaction: Interaction,
-    season: str = SlashOption(
-        "season",
-        required=False,
-        description="The season to display the leaderboard for.",
-        default=str(constants.SEASON),
-        choices=ALL_SEASONS,
-    ),
-    rank_filter: str = SlashOption(
-        "rank_filter",
-        required=False,
-        description="What calibre of player to filter for.",
-        default="All",
-        choices=["All"] + rank.RANKS[:-1]
-    ),
-    sample_size: int = SlashOption(
-        "sample_size",
-        required=False,
-        description="The minimum sample size to require of players.",
-        min_value=1,
-        max_value=100,
-        default=5,
-    ),
+    season: str = season_option,
+    rank_filter: str = rank_filter_option,
+    sample_size: int = sample_size_option(default=5, min_value=1),
 ):
     lb_type = "momentum"
     print(f"---\nFetching Momentum Leaderboard for rank {rank_filter}")
