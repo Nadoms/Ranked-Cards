@@ -1,25 +1,26 @@
-import requests
+import asyncio
 from io import BytesIO
 from os import path
 
+import aiohttp
 from PIL import Image
 
 from rankedutils import constants
 
 
-def write(chart, uuids):
+async def write(chart, uuids):
     middle = 600
     x_values = [middle - 220, middle + 220]
     y_values = [100, 275]
 
-    for i in range(0, 2):
-        skin = get_skin(uuids[i], i)
+    skins = await asyncio.gather(get_skin(uuids[0], 0), get_skin(uuids[1], 1))
+    for i, skin in enumerate(skins):
         x = int(x_values[i] + (i - 1) * skin.size[0])
         chart.paste(skin, (x, y_values[i]), skin)
     return chart
 
 
-def get_skin(uuid, i):
+async def get_skin(uuid, i):
     mid = 35
     turn = 30
     yaws = [mid + turn, mid - turn]
@@ -28,13 +29,15 @@ def get_skin(uuid, i):
         headers = {
             "User-Agent": constants.USER_AGENT
         }
-        response = requests.get(
-            f"https://visage.surgeplay.com/head/250/{uuid}?y={yaw}&p=15",
-            headers=headers,
-            timeout=2,
-        )
-        skin = Image.open(BytesIO(response.content))
-    except:
+        async with aiohttp.ClientSession(
+            headers=headers, timeout=aiohttp.ClientTimeout(total=2)
+        ) as session:
+            async with session.get(
+                f"https://visage.surgeplay.com/head/250/{uuid}?y={yaw}&p=15"
+            ) as response:
+                data = await response.read()
+        skin = Image.open(BytesIO(data))
+    except Exception:
         skin = get_default_skin(i)
     return skin
 

@@ -1,13 +1,13 @@
 from io import BytesIO
 from os import path
 
-import requests
+import aiohttp
 from PIL import Image, ImageDraw, ImageFont, ImageOps
 
 from rankedutils import word
 
 
-def write(card, discord, pfp, response):
+async def write(card, discord, pfp, response):
     discord = get_discord(discord)
     discord_size = min(word.calc_size(discord, 520), 50)
     discord_font = ImageFont.truetype("minecraft_font.ttf", discord_size)
@@ -34,7 +34,7 @@ def write(card, discord, pfp, response):
         stroke_width=2,
         stroke_fill="#ffffff",
     )
-    write_pfp(card, 1750, pfp)
+    await write_pfp(card, 1750, pfp)
     # write_yt(card)
     write_twitch(card)
 
@@ -63,8 +63,10 @@ def get_twitch(response):
     return "Unlinked"
 
 
-def write_pfp(card, x, pfp):
-    response = requests.get(pfp, timeout=10)
+async def write_pfp(card, x, pfp):
+    async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=10)) as session:
+        async with session.get(pfp) as response:
+            data = await response.read()
     y = 877
 
     pfped_image = ImageDraw.Draw(card)
@@ -75,7 +77,7 @@ def write_pfp(card, x, pfp):
     file = path.join("src", "pics", "other", "circle.png")
     circle = Image.open(file).convert("L")
 
-    pic = Image.open(BytesIO(response.content)).convert("RGBA")
+    pic = Image.open(BytesIO(data)).convert("RGBA")
 
     circled_pic = ImageOps.fit(pic, circle.size, centering=(0.5, 0.5))
     circled_pic.putalpha(circle)

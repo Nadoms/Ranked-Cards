@@ -22,18 +22,18 @@ DEFAULT_PFP = "https://cdn.discordapp.com/avatars/343108228890099713/1b4bf25c894
 async def card_command(args):
     response = api.User(name=args.name).get()
     history = api.UserMatches(name=args.name, type=2).get()
-    return [carding.main(args.name, response, DEFAULT_DISCORD, DEFAULT_PFP, "grass.jpg", history)]
+    return [await carding.main(args.name, response, DEFAULT_DISCORD, DEFAULT_PFP, "grass.jpg", history)]
 
 
 async def plot_command(args):
     response = api.User(name=args.name).get()
     matches = await games.get_matches(response["nickname"], args.season, True)
-    return [graphing.main(response["nickname"], response, args.type, args.season, matches)]
+    return [await graphing.main(response["nickname"], response, args.type, args.season, matches)]
 
 
 async def match_command(args):
     response = api.Match(id=args.id).get()
-    return [matching.main(response)]
+    return [await matching.main(response)]
 
 
 async def analysis_command(args):
@@ -46,9 +46,9 @@ async def analysis_command(args):
 
     compare_season = args.compare_season or args.season
     rank_filter = rank.str_to_rank(args.rank_filter)
-    images = analysing.main(
+    images = (await analysing.main(
         response, num_comps, detailed_matches, args.season, compare_season, rank_filter, args.use_median
-    )[2]
+    ))[2]
     return [
         images["split"]["performance"]["separate"],
         images["split"]["performance"]["combined"],

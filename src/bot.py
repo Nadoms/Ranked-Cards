@@ -339,7 +339,7 @@ async def card(
 
         history = await api.UserMatches(name=input_name, type=2).get_async()
 
-        img = carding.main(input_name, response, discord, pfp, background, history)
+        img = await carding.main(input_name, response, discord, pfp, background, history)
         file = image_to_file(img, f"card_{input_name}.png")
         await interaction.followup.send(file=file)
         s.success = True
@@ -385,7 +385,7 @@ async def plot(
         input_name = response["nickname"]
         matches = await games.get_matches(response["nickname"], season, True)
 
-        img = graphing.main(input_name, response, type, season, matches)
+        img = await graphing.main(input_name, response, type, season, matches)
         if img == -1:
             if type == "Elo":
                 msg1 = "games played"
@@ -448,7 +448,7 @@ async def match(
         if response["type"] >= 3 or response["decayed"] == True:
             raise CommandError(f"Match must be a ranked or casual game. (`{match_id}`)")
 
-        img = matching.main(response)
+        img = await matching.main(response)
         file = image_to_file(img, f"chart_{match_id}.png")
         await interaction.followup.send(file=file)
         s.success = True
@@ -538,7 +538,7 @@ async def analysis(
         rank_filter = rank.str_to_rank(rank_filter)
 
         try:
-            anal = analysing.main(response, num_comps, detailed_matches, player_season, compare_season, rank_filter, use_median)
+            anal = await analysing.main(response, num_comps, detailed_matches, player_season, compare_season, rank_filter, use_median)
         except FileExistsError:
             raise NotEnoughData(
                 f"There are not enough players with matches played in {rank_filter} rank to compare to."

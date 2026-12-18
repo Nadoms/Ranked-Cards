@@ -1,3 +1,4 @@
+import asyncio
 from os import path
 from datetime import datetime
 
@@ -18,7 +19,7 @@ from card_functions import (
 from rankedutils.word import process_split
 
 
-def main(name, response, discord, pfp, background, history):
+async def main(name, response, discord, pfp, background, history):
     uuid = response["uuid"]
     winstreak = response["statistics"]["season"]["currentWinStreak"]["ranked"]
 
@@ -34,13 +35,13 @@ def main(name, response, discord, pfp, background, history):
     then = process_split(then, "Calculating stats")
     add_podium.write(card, response)
     then = process_split(then, "Pasting podium")
-    add_skin.write(card, uuid)
+    await add_skin.write(card, uuid)
     then = process_split(then, "Finding skin")
     add_badge.write(card, response)
     then = process_split(then, "Creating badge")
     add_history.write(card, history, uuid, winstreak)
     then = process_split(then, "Checking history")
-    add_socials.write(card, discord, pfp, response)
+    await add_socials.write(card, discord, pfp, response)
     then = process_split(then, "Getting socials")
     add_other.write(card)
     then = process_split(then, "Final touchups")
@@ -55,4 +56,4 @@ if __name__ == "__main__":
     DISCORD = "notnaddysalt"
     PFP = "https://cdn.discordapp.com/avatars/343108228890099713/1b4bf25c894af2c68410b0574135d150"
     BACKGROUND = "bastion.jpg"
-    main(INPUT_NAME, RESPONSE, DISCORD, PFP, BACKGROUND)
+    asyncio.run(main(INPUT_NAME, RESPONSE, DISCORD, PFP, BACKGROUND))

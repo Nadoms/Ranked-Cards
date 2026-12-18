@@ -1,3 +1,4 @@
+import asyncio
 from datetime import datetime
 import json
 from pathlib import Path
@@ -15,14 +16,14 @@ from rankedutils import constants
 from rankedutils.word import process_split
 
 
-def main(response, num_comps, detailed_matches, player_season, compare_season, rank_filter=None, use_median=False):
+async def main(response, num_comps, detailed_matches, player_season, compare_season, rank_filter=None, use_median=False):
     uuid = response["uuid"]
     elo = response["seasonResult"]["last"]["eloRate"]
     if elo:
         elo = int(elo)
 
     then = datetime.now()
-    skin = get_skin.main(uuid)
+    skin = await get_skin.main(uuid)
     then = process_split(then, "Finding skin")
 
     season_suffix = "" if int(compare_season) == constants.SEASON else f"_s{compare_season}"
@@ -110,4 +111,4 @@ if __name__ == "__main__":
     glob_response = requests.get(
         f"https://mcsrranked.com/api/users/{INPUT_NAME}", timeout=10
     ).json()
-    main(glob_response).show()
+    asyncio.run(main(glob_response)).show()

@@ -1,3 +1,4 @@
+import asyncio
 from datetime import datetime
 import os
 
@@ -8,7 +9,7 @@ from graph_functions import add_graph, add_name, add_other, add_skin, add_stats
 from rankedutils.word import process_split
 
 
-def main(name, response, data_type, season, matches):
+async def main(name, response, data_type, season, matches):
     uuid = response["uuid"]
 
     then = datetime.now()
@@ -22,7 +23,7 @@ def main(name, response, data_type, season, matches):
     then = process_split(then, "Writing username")
     add_stats.write(graph, response)
     then = process_split(then, "Calculating stats")
-    add_skin.write(graph, uuid)
+    await add_skin.write(graph, uuid)
     then = process_split(then, "Finding skin")
     add_other.write(graph)
     then = process_split(then, "Final touchups")
@@ -37,4 +38,4 @@ if __name__ == "__main__":
     ).json()
     TYPE = "elo"
     SEASON = 5
-    main(INPUT_NAME, RESPONSE, TYPE, SEASON).show()
+    asyncio.run(main(INPUT_NAME, RESPONSE, TYPE, SEASON)).show()

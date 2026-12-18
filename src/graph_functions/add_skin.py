@@ -1,30 +1,32 @@
 from os import path
 from io import BytesIO
 
-import requests
+import aiohttp
 from PIL import Image
 
 from rankedutils import constants
 
 
-def write(graph, uuid):
-    skin = get_skin(uuid)
+async def write(graph, uuid):
+    skin = await get_skin(uuid)
     graph.paste(skin, (0, 0), skin)
     return graph
 
 
-def get_skin(uuid):
+async def get_skin(uuid):
     try:
         headers = {
             "User-Agent": constants.USER_AGENT
         }
-        response = requests.get(
-            f"https://visage.surgeplay.com/head/120/{uuid}?y=65&p=15",
-            headers=headers,
-            timeout=2,
-        )
-        skin = Image.open(BytesIO(response.content))
-    except:
+        async with aiohttp.ClientSession(
+            headers=headers, timeout=aiohttp.ClientTimeout(total=2)
+        ) as session:
+            async with session.get(
+                f"https://visage.surgeplay.com/head/120/{uuid}?y=65&p=15"
+            ) as response:
+                data = await response.read()
+        skin = Image.open(BytesIO(data))
+    except Exception:
         skin = get_default_skin()
     return skin
 
