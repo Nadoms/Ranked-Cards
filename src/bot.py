@@ -330,9 +330,7 @@ async def card(
         input_name = response["nickname"]
         uid, background = get_user_info(response, input_name)
         user = await bot.fetch_user(uid)
-        pfp = user.avatar
-        if not pfp:
-            pfp = "https://cdn.discordapp.com/avatars/343108228890099713/1b4bf25c894af2c68410b0574135d150"
+        pfp = str(user.avatar) if user.avatar else "https://cdn.discordapp.com/avatars/343108228890099713/1b4bf25c894af2c68410b0574135d150"
         discord = str(user)
         if discord[-2:] == "#0":
             discord = discord[:-2]
@@ -1303,10 +1301,11 @@ async def live(interaction: Interaction):
                     f"#{player['eloRank']} "
                     f"{player['nickname']}"
                 )
-                player_links.append(
-                    f"[{player['nickname']}]"
-                    f"({match['data'][player['uuid']]['liveUrl']})"
-                )
+                if match['data'][player['uuid']]['liveUrl']:
+                    player_links.append(
+                        f"[{player['nickname']}]"
+                        f"({match['data'][player['uuid']]['liveUrl']})"
+                    )
             name = " vs ".join(player_tags)
             value = ", ".join(player_links)
 
