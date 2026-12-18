@@ -337,7 +337,7 @@ async def card(
         if discord[-2:] == "#0":
             discord = discord[:-2]
 
-        history = api.UserMatches(name=input_name, type=2).get()
+        history = await api.UserMatches(name=input_name, type=2).get_async()
 
         img = carding.main(input_name, response, discord, pfp, background, history)
         file = image_to_file(img, f"card_{input_name}.png")
@@ -383,7 +383,7 @@ async def plot(
         response = await s.get_player(input_name)
 
         input_name = response["nickname"]
-        matches = games.get_matches(response["nickname"], season, True)
+        matches = await games.get_matches(response["nickname"], season, True)
 
         img = graphing.main(input_name, response, type, season, matches)
         if img == -1:
@@ -426,9 +426,9 @@ async def match(
 
             await s.defer()
             print(f"---\nFinding {input_name}'s last match")
-            recent_matches = api.UserMatches(
+            recent_matches = await api.UserMatches(
                 name=input_name, count=1, type=2, excludedecay=True
-            ).get()
+            ).get_async()
             if recent_matches == []:
                 raise CommandError(
                     f"Player has no ranked matches from this season. (`{input_name}`)"
@@ -441,7 +441,7 @@ async def match(
 
         print(f"---\nCharting match {match_id}")
         try:
-            response = api.Match(id=match_id).get()
+            response = await api.Match(id=match_id).get_async()
         except api.APINotFoundError:
             raise MatchNotFound(match_id)
 
@@ -679,9 +679,9 @@ async def race(
 
         print(f"---\nFinding details about weekly race #{race_no}")
         try:
-            response = api.WeeklyRace(id=race_no).get()
+            response = await api.WeeklyRace(id=race_no).get_async()
         except api.APINotFoundError:
-            latest_race_id = api.WeeklyRace().get()["id"]
+            latest_race_id = (await api.WeeklyRace().get_async())["id"]
             raise CommandError(
                 f"Weekly race not found (`#{race_no}`). "
                 f"The latest race was weekly race `#{latest_race_id}`."
@@ -723,7 +723,7 @@ async def leaderboard_elo(
 
         print(f"---\nFetching Elo Leaderboard for season {season} in {country} / {country_code}")
         try:
-            response = api.EloLeaderboard(season=season, country=country_code).get()
+            response = await api.EloLeaderboard(season=season, country=country_code).get_async()
         except api.APINotFoundError:
             raise CommandError(
                 f"Error with finding leaderboard for season {season} in {country}"
@@ -756,7 +756,7 @@ async def leaderboard_phasepoints(
 
         print(f"---\nFetching Phase Points Leaderboard for season {season} in {country} / {country_code}")
         try:
-            response = api.PhaseLeaderboard(season=season, country=country_code).get()
+            response = await api.PhaseLeaderboard(season=season, country=country_code).get_async()
         except api.APINotFoundError:
             raise CommandError(
                 f"Error with finding leaderboard for season {season} in {country}"
@@ -799,7 +799,7 @@ async def leaderboard_completion(
         if season == "Lifetime":
             season = None
         try:
-            response = api.RecordLeaderboard(season=season).get()
+            response = await api.RecordLeaderboard(season=season).get_async()
         except api.APINotFoundError:
             raise CommandError(f"Error with finding leaderboard for season {season}")
 
@@ -1271,7 +1271,7 @@ async def live(interaction: Interaction):
         print(f"---\nChecking who's live")
         await s.defer()
 
-        response = api.Live().get()
+        response = await api.Live().get_async()
 
         embed = Embed(
             title="MCSR Ranked Live Players",

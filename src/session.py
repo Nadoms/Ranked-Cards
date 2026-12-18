@@ -3,6 +3,7 @@ import traceback
 from os import getenv, path
 from time import time
 
+import aiohttp
 import nextcord
 from rankedutils import api
 
@@ -129,7 +130,7 @@ class CommandSession:
 
     async def get_player(self, name: str, **kwargs) -> dict:
         try:
-            response = api.User(name=name, **kwargs).get()
+            response = await api.User(name=name, **kwargs).get_async()
         except api.APINotFoundError:
             raise PlayerNotFound(name, self.connected)
         self.subject = response["nickname"]
@@ -164,7 +165,7 @@ class CommandSession:
             await self.reply(
                 "Too many commands have been issued! The Ranked API is cooling down... (~10 mins)"
             )
-        elif isinstance(exc, (api.APITimeoutError, json.JSONDecodeError)):
+        elif isinstance(exc, (api.APITimeoutError, json.JSONDecodeError, aiohttp.ClientError)):
             print(f"{type(exc).__name__}: {exc}")
             await self.reply(
                 "The Ranked API is not responding right now. Please try again in a moment."

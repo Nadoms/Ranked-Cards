@@ -27,7 +27,7 @@ async def card_command(args):
 
 async def plot_command(args):
     response = api.User(name=args.name).get()
-    matches = games.get_matches(response["nickname"], args.season, True)
+    matches = await games.get_matches(response["nickname"], args.season, True)
     return [graphing.main(response["nickname"], response, args.type, args.season, matches)]
 
 
